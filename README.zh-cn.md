@@ -148,7 +148,8 @@ pnpx fixit-cli create my-blog
 - 支持多种 **admonitions** shortcode 或 **alerts** 的 Markdown 扩展语法
 - 支持 **标签页** 的 shortcode，提供多种设计样式
 - 支持基于 [KaTeX](https://katex.org/) 或 [MathJax](https://www.mathjax.org) 的 **数学公式**
-- 支持基于 [mermaid](https://github.com/knsv/mermaid) 的 **图表** 代码块扩展语法和 shortcode
+- **Mermaid 图表**代码块和 shortcode 默认优先尝试 [Pele](https://github.com/obsidianmd/pele)，不支持时回退到 [Mermaid](https://github.com/mermaid-js/mermaid)（`params.diagrams.engines = ["pele", "mermaid"]`）。每张图沿用第一个成功渲染它的引擎。依赖 Mermaid 点击回调的页面应使用 `["mermaid"]`。
+  - 导出整页 PDF 时，使用目录中的打印按钮或页面内的 `Ctrl/Cmd + P`，主题会等屏外图表也准备好后再打开打印框。浏览器菜单中的打印不会等待。
 - 支持基于 [ECharts](https://echarts.apache.org/) 的 **交互式数据可视化** 代码块扩展语法和 shortcode
 - 支持 **Timeline** 的代码块扩展语法和 shortcode
 - 支持 **文件树** 的代码块扩展语法和 shortcode
@@ -304,7 +305,7 @@ FixIt 主题支持所有主流浏览器的最近两个版本。
 - [TypeIt](https://typeitjs.com/)
 - [KaTeX](https://katex.org/)
 - [MathJax](https://www.mathjax.org)
-- [mermaid](https://github.com/mermaid-js/mermaid)
+- [Mermaid](https://github.com/mermaid-js/mermaid) 和 [Pele](https://github.com/obsidianmd/pele)
 - [ECharts](https://echarts.apache.org/)
 - [Mapbox GL JS](https://docs.mapbox.com/mapbox-gl-js)
 - [APlayer](https://github.com/MoePlayer/APlayer)

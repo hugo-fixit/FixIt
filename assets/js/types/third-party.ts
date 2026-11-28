@@ -23,13 +23,6 @@ export interface MermaidRuntimeModule {
   registerLayoutLoaders?: (loaders: unknown[]) => void
 }
 
-export interface MermaidRuntime {
-  mermaid: MermaidRuntimeModule
-  config: MermaidConfig
-  zenuml?: unknown
-  loaders: unknown[]
-}
-
 export interface PanzoomTransform {
   x: number
   y: number
@@ -44,5 +37,6 @@ export interface PanzoomInstance {
   zoomIn: (options?: { animate?: boolean }) => void
   zoomOut: (options?: { animate?: boolean }) => void
   zoomWithWheel: (event: WheelEvent) => void
+  destroy: () => void
   reset: (options?: { animate?: boolean }) => void
 }

@@ -7,7 +7,7 @@
   Key responsibilities:
   - Resolve optional third-party libraries and plugin integrations
   - Build per-page runtime config and emit window.config
-  - Build and register core bundles (file-tree, mermaid, main, custom)
+  - Build and register core bundles (file-tree, diagrams, main, custom)
   - Append page-injected style/script arrays and analytics hooks
 
   Called from: layouts/baseof.html
@@ -88,14 +88,14 @@
   {{- dict "Source" "js/lib/json-viewer.ts" "Build" true "Fingerprint" $fingerprint "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
 {{- end -}}
 
-{{- /* Mermaid */ -}}
-{{- if .Store.Get "hasMermaid" | and (not $isArchivesOrOffline) -}}
+{{- /* Diagrams */ -}}
+{{- $hasDiagrams := and (.Store.Get "hasMermaid") (not $isArchivesOrOffline) -}}
+{{- if $hasDiagrams -}}
   {{- if .Store.Get "hasPanzoom" -}}
     {{- $source := $cdn.panzoomJS | default "lib/panzoom/panzoom.min.js" -}}
     {{- dict "Source" $source "Fingerprint" $fingerprint "Defer" true | dict "Page" $ "Data" | partial "store/script.html" -}}
   {{- end -}}
-  {{- $mermaid := dict "Page" . "Key" "mermaid" "ToCamel" true | partial "function/param.html" -}}
-  {{- $config = dict "mermaid" $mermaid | merge $config -}}
+  {{- $config = merge $config (partial "function/diagrams-config.html" (dict "Page" . "CDN" $cdn "Fingerprint" $fingerprint)) -}}
 {{- end -}}
 
 {{- /* twemoji */ -}}
@@ -364,20 +364,12 @@
 {{- /* File-tree plugin */ -}}
 {{- dict "Source" "js/lib/file-tree.ts" "Build" true "Fingerprint" $fingerprint "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
 
-{{- /* Mermaid module */ -}}
-{{- if .Store.Get "hasMermaid" | and (not $isArchivesOrOffline) -}}
-  {{- $options := dict "format" "esm" -}}
-  {{- $mermaidModule := dict "Resource" (resources.Get "js/lib/mermaid.ts") "Build" $options "Fingerprint" $fingerprint | partial "function/js-build.html" -}}
-  {{- $bootstrapJS := dict
-    "MermaidModuleURL" $mermaidModule.RelPermalink
-    | partial "gen/mermaid-bootstrap.html"
-    | htmlUnescape
-  -}}
-  {{- dict "Content" $bootstrapJS "Path" "js/lib/mermaid-bootstrap.js" "Minify" hugo.IsProduction "Attr" `type="module"` "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
-{{- end -}}
-
 {{- /* Theme main bundle (built once in head/index.html) */ -}}
 {{- dict "Resource" (.Site.Store.Get "mainJS") "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
+
+{{- if $hasDiagrams -}}
+  {{- dict "Source" "js/lib/diagrams.ts" "Build" (dict "format" "esm") "Fingerprint" $fingerprint "Attr" `type="module"` | dict "Page" . "Data" | partial "store/script.html" -}}
+{{- end -}}
 
 {{- /* Custom assets block */ -}}
 {{- block "custom-assets" . }}{{ end -}}
