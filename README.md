@@ -148,8 +148,7 @@ Click the following links to generate a new repository with template:
 - Multiple **admonitions** shortcode or **alerts** extended Markdown syntax
 - **Tabs** and **Tab** shortcode with multiple design styles
 - **Mathematical formula** supported by [KaTeX](https://katex.org/) or [MathJax](https://www.mathjax.org)
-- **Mermaid diagrams** in code fences and shortcodes try [Pele](https://github.com/obsidianmd/pele) first and fall back to [Mermaid](https://github.com/mermaid-js/mermaid) by default (`params.diagrams.engines = ["pele", "mermaid"]`). Each diagram keeps the first engine that renders it. Use `["mermaid"]` on pages that require Mermaid click callbacks.
-  - To export the full page as PDF, use the print button in the table of contents or press `Ctrl/Cmd + P` on the page. Both wait for offscreen diagrams; the browser’s Print menu does not.
+- **Diagrams** code fences extended and shortcode supported by [Mermaid](https://github.com/mermaid-js/mermaid) and [Pele](https://github.com/obsidianmd/pele)
 - **Interactive data visualization** shortcode and code fences extended supported by [ECharts](https://echarts.apache.org/)
 - **Timeline** code fences extended and shortcode supported
 - **File tree** code fences extended and shortcode supported
