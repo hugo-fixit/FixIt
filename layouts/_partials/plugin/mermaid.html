@@ -15,8 +15,8 @@
 {{- end -}}
 
 {{- $code := strings.TrimSpace .Inner -}}
-{{- $mermaidConfig := dict "Page" .Page "Key" "mermaid" | partial "function/param.html" -}}
-{{- $wrapped := .Options.wrapper | default $mermaidConfig.wrapper -}}
+{{- $config := partial "function/param.html" (dict "Page" .Page "Key" "mermaid") -}}
+{{- $wrapped := .Options.wrapper | default $config.wrapper -}}
 
 {{- if $wrapped -}}
   {{- $labelDiagram := T "tabs.diagram" -}}
@@ -52,10 +52,9 @@
     </div>
     <div class="tabs-content">
       <div class="code-block diagram-view active" data-filename="{{ $filename }}">
-        <div class="diagram-container">
-          <pre class="mermaid">{{ $code | safeHTML }}</pre>
-          <pre class="mermaid-dark">{{ $code | safeHTML }}</pre>
-          <pre class="mermaid-neutral">{{ $code | safeHTML }}</pre>
+        <div class="diagram-container" data-diagram-source="mermaid">
+          <pre class="diagram-source">{{ $code }}</pre>
+          <div class="diagram-output"></div>
         </div>
       </div>
       {{- $codeFence | .Page.RenderString (dict "display" "block") -}}
@@ -63,12 +62,10 @@
   </div>
   {{- .Page.Store.Set "hasPanzoom" true -}}
 {{- else -}}
-  <div class="diagram-container">
-    <pre class="mermaid">{{ $code | safeHTML }}</pre>
-    <pre class="mermaid-dark">{{ $code | safeHTML }}</pre>
-    <pre class="mermaid-neutral">{{ $code | safeHTML }}</pre>
+  <div class="diagram-container" data-diagram-source="mermaid">
+    <pre class="diagram-source">{{ $code }}</pre>
+    <div class="diagram-output"></div>
     {{- dict "Label" "Copy Mermaid code" | partial "plugin/diagram-copy-btn.html" -}}
-    <template><pre>{{ $code | safeHTML }}</pre></template>
   </div>
 {{- end -}}
 

@@ -1,3 +1,4 @@
+import type { DiagramsConfig } from '../lib/diagram-types'
 import type { CSEConfig, PagefindConfig, SearchConfig } from '../modules/search/types'
 import type { MermaidConfig } from './third-party'
 
@@ -25,6 +26,7 @@ export interface FixItConfig {
   watermark?: WatermarkConfig
   pangu?: PanguConfig
   mathjax?: MathJaxConfig
+  diagrams?: DiagramsConfig
   mermaid?: MermaidConfig
   lightgallery?: boolean
   tooltip?: boolean

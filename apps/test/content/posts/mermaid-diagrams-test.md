@@ -9,11 +9,14 @@ categories:
 tags:
   - Mermaid
   - Diagrams
+diagrams:
+  engines: [pele, mermaid]
 mermaid:
+  look: classic
   zenuml: https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-zenuml/dist/mermaid-zenuml.esm.min.mjs
 ---
 
-The FixIt theme supports two ways to use Mermaid: code block syntax and shortcode syntax.
+Code fences and shortcodes use the same engine order. This page tries Pele first. ZenUML uses the Mermaid fallback and its extension from the page’s `mermaid` configuration. Pages that depend on a particular Mermaid theme or layout can select `diagrams.engines: [mermaid]` instead.
 
 ```mermaid {wrapper=false}
 ---

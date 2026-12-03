@@ -1,6 +1,6 @@
 import type { CodeService } from '../core/tokens'
 import { eventBus } from '../core/event-bus'
-import { animateCSS, createCopyText, downloadAsFile, flashCopiedTooltip, getStagingDOM } from '../utils'
+import { animateCSS, createCopyText, downloadAsFile, flashCopiedTooltip } from '../utils'
 
 /**
  * Code module — code block interactions: copy, download, fullscreen, tabs, and line numbers.
@@ -417,11 +417,14 @@ export class CodeModule implements CodeService {
 
   /** Attach copy behaviour to diagram container copy buttons. */
   initDiagramCopyBtn() {
-    const stagingDOM = getStagingDOM()
-    document.querySelectorAll<HTMLElement>('.diagram-container > .copy-icon-btn').forEach(($btn) => {
+    document.querySelectorAll<HTMLElement>('.diagram-container > .copy-icon-btn:not([data-copy-init])').forEach(($btn) => {
+      $btn.dataset.copyInit = 'true'
       $btn.addEventListener('click', () => {
-        stagingDOM.stage($btn.parentElement!.querySelector('template')!.content.cloneNode(true))
-        let code = stagingDOM.contentAsText()
+        const container = $btn.parentElement!
+        let code = container.querySelector('.diagram-source')?.textContent
+          ?? container.querySelector('template')?.content.textContent
+        if (!code)
+          return
         try {
           code = JSON.stringify(JSON.parse(code), null, 2)
         }
@@ -433,6 +436,5 @@ export class CodeModule implements CodeService {
         })
       }, false)
     })
-    stagingDOM.destroy()
   }
 }

@@ -148,7 +148,7 @@ Click the following links to generate a new repository with template:
 - Multiple **admonitions** shortcode or **alerts** extended Markdown syntax
 - **Tabs** and **Tab** shortcode with multiple design styles
 - **Mathematical formula** supported by [KaTeX](https://katex.org/) or [MathJax](https://www.mathjax.org)
-- **Diagrams** code fences extended and shortcode supported by [mermaid](https://github.com/knsv/mermaid)
+- **Diagrams** code fences extended and shortcode supported by [Mermaid](https://github.com/mermaid-js/mermaid) and [Pele](https://github.com/obsidianmd/pele)
 - **Interactive data visualization** shortcode and code fences extended supported by [ECharts](https://echarts.apache.org/)
 - **Timeline** code fences extended and shortcode supported
 - **File tree** code fences extended and shortcode supported
@@ -304,7 +304,7 @@ Thanks to the [Hugo DoIt](https://github.com/HEIGE-PCloud/DoIt) theme and [Hexo 
 - [TypeIt](https://typeitjs.com/)
 - [KaTeX](https://katex.org/)
 - [MathJax](https://www.mathjax.org)
-- [mermaid](https://github.com/mermaid-js/mermaid)
+- [Mermaid](https://github.com/mermaid-js/mermaid) and [Pele](https://github.com/obsidianmd/pele)
 - [ECharts](https://echarts.apache.org/)
 - [Mapbox GL JS](https://docs.mapbox.com/mapbox-gl-js)
 - [APlayer](https://github.com/MoePlayer/APlayer)

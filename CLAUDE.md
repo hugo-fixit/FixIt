@@ -56,7 +56,7 @@ pnpm lint              # Run ESLint
 pnpm typecheck         # Run TypeScript type checking
 ```
 
-There are no unit tests. Verify changes by building `pnpm build:demo` or `pnpm build:test` and inspecting the output.
+Run `pnpm test:diagrams` for diagram configuration, CDN, and compatibility regression tests. For renderer and interaction regressions, install Chromium once with `pnpm -C apps/test exec playwright-core install chromium` and run `pnpm test:diagrams:browser`. Verify theme changes by building `pnpm build:demo` or `pnpm build:test` and inspecting the output.
 
 ## Architecture
 
@@ -86,7 +86,7 @@ Service-class architecture with direct constructor calls:
 - **`modules/`** — Feature modules. Each is a class implementing its service interface. Dependencies are constructor-injected. Private state uses ES6 `#` fields. Modules: charts, code, content, core, encryption, events, menu, misc, search, theme, toc. `pagefind.ts` is a standalone factory consumed by `SearchModule`.
 - **`utils/`** — Pure utility functions (no side effects, no DOM state). Re-exported from `utils/index.ts`.
 - **`i18n/`** — Runtime translations for JS-only strings (not available via Hugo's `T` function or `data-*` attributes). Each language is a separate file (`en.ts`, `zh-CN.ts`, etc.) exporting a `Translations` object. Language codes match Hugo's i18n file names and `document.documentElement.lang`. Exports `t(key)` with English fallback. To add a language: create `<lang>.ts`, import in `index.ts`. To add a key: add to `Translations` interface and every language file.
-- **`lib/`** — Third-party library wrappers (aplayer, echarts, file-tree, fixit-decryptor, lightgallery, mapbox, mathjax, mermaid, etc.). All import the shared `eventBus` singleton.
+- **`lib/`** — Third-party library wrappers. `diagrams.ts` owns engine selection and lifecycle for Mermaid syntax; `diagram-controls.ts` owns the shared toolbar and pan/zoom. Keep renderer-specific behavior in `pele.ts` or `mermaid.ts` and their corresponding SCSS files.
 - **`head/`** — `color-scheme.ts` runs synchronously in `<head>` before body render to prevent flash of wrong theme.
 - **`pages/`** — Page-specific scripts (e.g. `link.ts` for the link guard redirection page).
 

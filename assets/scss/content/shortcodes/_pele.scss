@@ -1,0 +1,32 @@
+@use "core/functions" as *;
+
+.diagram-container svg.pele {
+  display: block;
+  margin-inline: auto;
+  background-color: var(--pele-bg);
+  --pele-bg: #{fi-var(global-background-color)};
+  --pele-fg: #{fi-var(global-font-color)};
+  --pele-muted: #{fi-var(global-font-secondary-color)};
+  --pele-line: var(--pele-fg);
+  --pele-surface: color-mix(in srgb, var(--pele-bg), var(--pele-fg) 7%);
+  --pele-surface-alt: color-mix(in srgb, var(--pele-bg), var(--pele-fg) 12%);
+  --pele-border: color-mix(in srgb, var(--pele-bg), var(--pele-fg) 45%);
+  --pele-accent: #{fi-var(single-link-color)};
+  --pele-critical: #{fi-var(danger)};
+
+  .diagram-view & {
+    --pele-bg: #{fi-var(code-block-background-color)};
+  }
+
+  @media print {
+    color-scheme: only light;
+    transform: none !important;
+    transition: none !important;
+    print-color-adjust: exact;
+
+    &,
+    .diagram-view & {
+      --pele-bg: Canvas;
+    }
+  }
+}

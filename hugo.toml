@@ -755,6 +755,24 @@ ignore_list = []
 # List of file or folder names to highlight.
 highlight_list = []
 
+# Rendering of Mermaid code fences and shortcodes.
+[params.diagrams]
+# Engines are tried in order per diagram until one renders an SVG. Use ["pele", "mermaid"] for Pele with Mermaid fallback.
+# Use ["mermaid"] when Mermaid-specific interactions such as click callbacks are required.
+engines = [
+  "pele",
+  "mermaid",
+]
+
+# Pele renderer configuration.
+[params.diagrams.pele]
+# Override the bundled module or production CDN mapping with an ESM URL or a site-relative path under static/.
+cdn = ""
+# Allow Pele to change layout direction to fit narrow containers.
+auto_direction = true
+# Optional font family for Pele diagrams.
+font_family = ""
+
 # Mermaid configuration.
 # See: [Mermaid](https://fixit.lruihao.cn/docs/content-management/diagrams-support/mermaid/)
 [params.mermaid]

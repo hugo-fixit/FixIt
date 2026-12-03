@@ -1,0 +1,63 @@
+@use "core/functions" as *;
+@use "core/mixins" as *;
+
+.diagram-output {
+  overflow: hidden;
+}
+
+.diagram-container[data-engine] > .diagram-source {
+  display: none;
+}
+
+.diagram-tabs {
+  .tabs-actions .fullscreen-btn {
+    position: relative;
+    margin-inline-start: 4px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      top: 50%;
+      width: 1px;
+      translate: -2px -50%;
+      height: fi-var(code-block-font-size);
+      background-color: fi-var(global-border-color-weight);
+
+      [dir="rtl"] & {
+        translate: 2px -50%;
+      }
+    }
+  }
+
+  .diagram-container {
+    margin-block: 0 !important;
+  }
+
+  &.is-fullscreen {
+    .diagram-container,
+    .diagram-output {
+      height: 100%;
+    }
+  }
+}
+
+@include media('print') {
+  .diagram-source {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .diagram-output > samp {
+    display: none;
+  }
+
+  .diagram-tabs {
+    border: none !important;
+    background-color: transparent !important;
+
+    .tabs-header {
+      display: none !important;
+    }
+  }
+}
