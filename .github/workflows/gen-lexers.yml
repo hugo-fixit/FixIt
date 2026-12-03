@@ -19,12 +19,26 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: ${{ vars.HUGO_VERSION || 'latest' }}
+          extended: true
+      - name: Install Dart Sass
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/dart-sass.tar.gz" \
+            "https://github.com/sass/dart-sass/releases/download/1.108.2/dart-sass-1.108.2-linux-x64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/dart-sass.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/dart-sass/sass" --embedded --version
+          echo "$RUNNER_TEMP/dart-sass" >> "$GITHUB_PATH"
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Generate lexer map
         run: pnpm gen:lexers
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build test site
+        run: pnpm build:test
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@v8
         with:
