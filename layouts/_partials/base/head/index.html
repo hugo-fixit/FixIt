@@ -96,7 +96,7 @@
   {{- with .Site.Params.app.svg_favicon -}}
     <link rel="icon" href="{{ . }}">
   {{- else -}}
-    <link rel="shortcut icon" type="image/x-icon" href="{{ $relURL }}favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="{{ $relURL }}favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="{{ $relURL }}favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ $relURL }}favicon-16x16.png">
   {{- end -}}
