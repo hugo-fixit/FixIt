@@ -42,7 +42,16 @@ export function generateScss(lexers: LexerEntry[]): void {
 
   lines.push('  // Custom code type')
 
+  // Skip custom types already provided by Chroma, otherwise the map would
+  // contain duplicate keys and Dart Sass would fail to compile.
   const customEntries = Object.entries(customCodeTypes)
+    .filter(([key]) => {
+      if (aliasMap.has(key.toLowerCase())) {
+        consola.warn(`Skipping custom code type "${key}": already defined by Chroma lexers.`)
+        return false
+      }
+      return true
+    })
   for (let i = 0; i < customEntries.length; i++) {
     const [key, value] = customEntries[i]
     const comma = i < customEntries.length - 1
