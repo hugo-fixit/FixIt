@@ -39,17 +39,6 @@
   {{- end -}}
 {{- end -}}
 
-{{- $keywords := .Keywords -}}
-{{- if not $keywords -}}
-  {{- if .IsPage | and .Params.tags -}}
-    {{- $keywords = .Params.tags -}}
-  {{- else -}}
-    {{- $keywords = .Site.Params.keywords -}}
-  {{- end -}}
-{{- end -}}
-{{- with $keywords -}}
-  <meta name="keywords" content='{{ delimit . ", " }}'>
-{{- end -}}
 
 {{- template "_internal/schema.html" . -}}
 {{- template "_internal/opengraph.html" . -}}
