@@ -22,7 +22,7 @@
     {{- /* Google CSE */ -}}
     {{- if eq $cse.engine "google" -}}
       {{- with $cse.google.cx -}}
-        <script async defer src="https://cse.google.com/cse.js?cx={{ . }}"></script>
+        <script async src="https://cse.google.com/cse.js?cx={{ . }}"></script>
         <div class="gcse-searchbox"></div>
         <div class="gcse-searchresults"></div>
       {{- end -}}
