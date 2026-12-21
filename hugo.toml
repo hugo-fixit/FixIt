@@ -762,7 +762,7 @@ highlight_list = []
 # When enabled, Mermaid diagrams are wrapped with diagram tabs and actions (pan/zoom, reset view, download as SVG).
 wrapper = true
 # Mermaid ESM module CDN source.
-cdn = "https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs"
+cdn = "https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs" # [todo] Upgrade to the latest version v13 when zoom compatibility is confirmed.
 # ZenUML ESM module CDN source.
 # You can set it to a CDN source to enable ZenUML support.
 # Example: `https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-zenuml/dist/mermaid-zenuml.esm.min.mjs`.

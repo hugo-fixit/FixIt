@@ -884,7 +884,7 @@ function unwrapModule<T>(mod: { default?: T } | T): T {
  */
 export async function bootstrapMermaid(): Promise<void> {
   config = window.config?.mermaid ?? {}
-  const mermaidSource = config.cdn || 'https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs'
+  const mermaidSource = config.cdn || 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs'
   const zenumlSource = config.zenuml || ''
   const layoutLoaderSources = config.layoutLoaders || []
 
