@@ -70,39 +70,47 @@ other = "{{ .Count }} مقالة"
 
 # === Contribution ===
 [section.contributionYears]
-other = "Select year"
+other = "اختر السنة"
 
 [section.contributionTotal]
-one = "{{ .Count }} post in {{ .Year }}"
-other = "{{ .Count }} posts in {{ .Year }}"
+one = "مقال واحد في {{ .Year }}"
+other = "{{ .Count }} مقالة في {{ .Year }}"
 
 [section.contributionTooltipMeta]
-one = "{{ .Count }} post · {{ .Words }} words"
-other = "{{ .Count }} posts · {{ .Words }} words"
+one = "مقال واحد · {{ .Words }} كلمة"
+other = "{{ .Count }} مقالة · {{ .Words }} كلمة"
 
 [section.contributionTooltipNone]
-other = "No posts"
+other = "لا توجد مقالات"
 
 [section.contributionLongestStreak]
-one = "Longest streak: {{ .Count }} day"
-other = "Longest streak: {{ .Count }} days"
+zero = "أطول سلسلة: لا توجد بعد"
+one = "أطول سلسلة: يوم واحد"
+two = "أطول سلسلة: يومان"
+few = "أطول سلسلة: {{ .Count }} أيام"
+many = "أطول سلسلة: {{ .Count }} يومًا"
+other = "أطول سلسلة: {{ .Count }} يوم"
 
 [section.contributionCurrentStreak]
-one = "Current streak: {{ .Count }} day"
-other = "Current streak: {{ .Count }} days"
+zero = "لا توجد سلسلة حالية"
+one = "السلسلة الحالية: يوم واحد"
+two = "السلسلة الحالية: يومان"
+few = "السلسلة الحالية: {{ .Count }} أيام"
+many = "السلسلة الحالية: {{ .Count }} يومًا"
+other = "السلسلة الحالية: {{ .Count }} يوم"
 
 [section.contributionLess]
-other = "Less"
+other = "أقل"
 
 [section.contributionMore]
-other = "More"
+other = "أكثر"
 # === Contribution ===
 
 [section.contributionMonths]
-other = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
+other = "يناير,فبراير,مارس,أبريل,مايو,يونيو,يوليو,أغسطس,سبتمبر,أكتوبر,نوفمبر,ديسمبر"
 
 [section.contributionWeekdays]
-other = "Mon,Tue,Wed,Thu,Fri,Sat,Sun"
+other = "الاثنين,الثلاثاء,الأربعاء,الخميس,الجمعة,السبت,الأحد"
 
 # === Section ===
 
@@ -197,13 +205,13 @@ password = "كلمة المرور"
 enterBtn = "دخول"
 encryptyAgain = "تشفير مرة أخرى"
 encryptionWarning = "تم اكتشاف تشفير المحتوى، لكنه لا يزال بنص عادي!"
+encryptionCommand = "شغّل `npx @hugo-fixit/encrypt` بعد البناء لتشفير المحتوى فعليًا."
+relatedContent = "مقالات ذات صلة"
 
 [single.disclaimerMessage]
 ai = "تم إنشاء هذا المقال بواسطة الذكاء الاصطناعي. يرجى التحقق من المعلومات بشكل مستقل."
 repost = "هذا المقال هو إعادة نشر. يرجى زيارة المصدر الأصلي لمزيد من المعلومات."
 original = "هذا هو المحتوى الأصلي للمؤلف."
-encryptionCommand = "قم بتشغيل `npx @hugo-fixit/encrypt` بعد البناء لتشفيره فعلياً."
-relatedContent = "محتوى ذي صلة"
 
 [single.includedIn]
 categories = "مدرجة في {{ .Categories }}"
