@@ -65,7 +65,10 @@ one = "كلمة واحدة"
 other = "{{ .Count }} كلمة"
 
 [section.archiveCounter]
-one = "مقال واحد فقط"
+one = "مقالة واحدة فقط"
+two = "مقالتان"
+few = "{{ .Count }} مقالات"
+many = "{{ .Count }} مقالة"
 other = "{{ .Count }} مقالة"
 
 # === Contribution ===
@@ -73,11 +76,18 @@ other = "{{ .Count }} مقالة"
 other = "اختر السنة"
 
 [section.contributionTotal]
-one = "مقال واحد في {{ .Year }}"
+zero = "لا توجد مقالات في {{ .Year }}"
+one = "مقالة واحدة في {{ .Year }}"
+two = "مقالتان في {{ .Year }}"
+few = "{{ .Count }} مقالات في {{ .Year }}"
+many = "{{ .Count }} مقالة في {{ .Year }}"
 other = "{{ .Count }} مقالة في {{ .Year }}"
 
 [section.contributionTooltipMeta]
-one = "مقال واحد · {{ .Words }} كلمة"
+one = "مقالة واحدة · {{ .Words }} كلمة"
+two = "مقالتان · {{ .Words }} كلمة"
+few = "{{ .Count }} مقالات · {{ .Words }} كلمة"
+many = "{{ .Count }} مقالة · {{ .Words }} كلمة"
 other = "{{ .Count }} مقالة · {{ .Words }} كلمة"
 
 [section.contributionTooltipNone]
