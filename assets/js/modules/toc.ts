@@ -20,6 +20,7 @@ export class TocModule implements TocService {
   #previousActiveLinks = new Map<HTMLElement, HTMLAnchorElement | null>()
   #headingOffsets: Array<{ id: string, top: number }> = []
   #headingOffsetsDirty = true
+  #contentResizeObserver: ResizeObserver | null = null
   #rafId: number | null = null
   #tocLinkMaps = new WeakMap<HTMLElement, Map<string, HTMLAnchorElement>>()
   #headerId: 'header-mobile' | 'header-desktop' = 'header-desktop'
@@ -313,11 +314,28 @@ export class TocModule implements TocService {
     }
   }
 
+  /** Invalidate heading offsets when content height changes (lazy images, Mermaid, tabs, etc.). */
+  #observeContentResize() {
+    if (this.#contentResizeObserver || typeof ResizeObserver === 'undefined')
+      return
+    let lastHeight = 0
+    this.#contentResizeObserver = new ResizeObserver((entries) => {
+      const height = entries[0]?.contentRect.height ?? 0
+      if (Math.abs(height - lastHeight) < 1)
+        return
+      lastHeight = height
+      this.#headingOffsetsDirty = true
+      this.syncTocActiveState()
+    })
+    this.#contentResizeObserver.observe(document.body)
+  }
+
   /** Initialize all TOC components and register event listeners. */
   setup() {
     this.renderToc()
     this.#initTocToggle()
     this.#syncTocLayout()
+    this.#observeContentResize()
     this.#initTocDrawer()
     this.#initTocDrawerLinkClose()
     this.#resetHeadingClicks()
