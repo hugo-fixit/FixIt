@@ -2,6 +2,7 @@ import type { CodeService, ContentService, CoreService } from '../../core/tokens
 import { eventBus } from '../../core/event-bus'
 import { initCollectionSort } from './collection-sort'
 import { initFootnotes } from './footnote'
+import { initHashScroll } from './hash-scroll'
 import { LinkGuard } from './link-guard'
 
 const CellTooltip = window.CellTooltip
@@ -84,6 +85,11 @@ export class ContentModule implements ContentService {
     initCollectionSort()
   }
 
+  /** Initialize URL hash scroll stabilization. */
+  initHashScroll() {
+    initHashScroll()
+  }
+
   /** Initialize CellTooltip on action buttons, copy buttons, and footnotes. */
   initTooltip() {
     if (!this.#core.config.tooltip || !CellTooltip)
@@ -119,6 +125,7 @@ export class ContentModule implements ContentService {
   }
 
   setup() {
+    this.initHashScroll()
     this.initContent()
     this.initSVGIcon()
     eventBus.on('fixit:content-decrypted', ({ detail }) => {

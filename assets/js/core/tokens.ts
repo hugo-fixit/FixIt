@@ -63,6 +63,7 @@ export interface ContentService {
   initLinkGuardDialog: (target?: Element | Document) => void
   initCollectionSort: () => void
   initFootnotes: () => void
+  initHashScroll: () => void
   initContent: (target?: Element | Document) => void
   setup: () => void
 }
