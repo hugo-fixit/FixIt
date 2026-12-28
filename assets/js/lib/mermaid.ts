@@ -718,9 +718,11 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
     if (!(clonedSvg instanceof SVGElement))
       return
 
-    // Remove pan/zoom inline styles while preserving Mermaid theme CSS variables.
+    // Remove responsive sizing and pan/zoom inline styles while preserving Mermaid theme CSS variables.
     // @unocss-skip-start
-    const panzoomProps = [
+    const removableProps = [
+      'max-width',
+      'max-height',
       'transform',
       'transform-origin',
       'transition',
@@ -729,7 +731,7 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
       'touch-action',
     ]
     // @unocss-skip-end
-    for (const prop of panzoomProps)
+    for (const prop of removableProps)
       clonedSvg.style.removeProperty(prop)
     const xml = new XMLSerializer().serializeToString(clonedSvg)
     const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' })
