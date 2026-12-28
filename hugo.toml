@@ -762,32 +762,29 @@ highlight_list = []
 # When enabled, Mermaid diagrams are wrapped with diagram tabs and actions (pan/zoom, reset view, download as SVG).
 wrapper = true
 # Mermaid ESM module CDN source.
-cdn = "https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs" # [todo] Upgrade to the latest version v13 when zoom compatibility is confirmed.
-# ZenUML ESM module CDN source.
-# You can set it to a CDN source to enable ZenUML support.
-# Example: `https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-zenuml/dist/mermaid-zenuml.esm.min.mjs`.
-zenuml = ""
-# For values, See: [Available Themes](https://mermaid.js.org/config/theming.html#available-themes).
+# The default uses mermaid-max, which includes built-in plugins and layout engines.
+cdn = "https://fastly.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs"
+# Light and dark theme names. See: [Available Themes](https://mermaid.js.org/config/theming.html#available-themes).
+# Available values include: ["classic", "classic-dark", "default", "dark", "neutral", "forest", "base", "neo", "neo-dark"].
 themes = [
-  "default",
-  "dark"
+  "classic",
+  "classic-dark"
 ]
 # The security level for Mermaid diagrams.
-# Available values: ["strict", "loose", "antiscript", "sandbox"]
+# Available values: ["strict", "loose", "stricter"]
 security_level = "loose"
-# The appearance style for Mermaid diagrams.
-# Available values: ["classic", "handDrawn"]
-look = "handDrawn"
+# Whether to enable the hand-drawn look.
+# Requires a Mermaid build or plugin that provides hand-drawn support (enabled by default with mermaid-max).
+hand_drawn = true
+# Whether to render labels as HTML. Disabled by default; Mermaid v13 renders labels as SVG text.
+# Requires a Mermaid build or plugin that provides HTML label support (enabled with mermaid-max).
+html_labels = false
 # Specifies the font to be used in the rendered diagrams.
 font_family = ""
-# Layout loaders from ESM module CDN sources (e.g., ELK layout engine).
-# Example: ["https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk/dist/mermaid-layout-elk.esm.min.mjs"].
-# This will enable additional layout options: ["elk", "elk.layered", "elk.stress", "elk.force", "elk.mrtree"].
-layout_loaders = []
 # Default layout algorithm for rendering diagrams.
-# Available values: ["dagre", "elk", "elk.layered", "elk.stress", "elk.force", "elk.mrtree"].
-# Note: ELK layouts require `layout_loaders` to be configured first.
-layout = "dagre"
+# Leave empty to use each diagram type's default layout.
+# Available values: ["layered", "dagre", "elk", "elk.layered", "elk.stress", "elk.force", "elk.mrtree", "elk.sporeOverlap", "elk.box", "elk.rectpacking", "elk.radial", "grid", "tidy-tree"].
+layout = ""
 
 # Table of the contents configuration.
 [params.toc]
@@ -874,7 +871,7 @@ error_color = "#ff4949"
 # MathJax server-side rendering.
 # See: [MathJax](https://www.mathjax.org) and [MathJax Options](https://docs.mathjax.org/en/latest/options/index.html)
 [params.math.mathjax]
-cdn = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
+cdn = "https://fastly.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
 
 # MathJax packages config
 # Example:
@@ -901,7 +898,7 @@ load = [ "ui/safe" ]
 # Example:
 # ```toml
 # [params.math.mathjax.loader.paths]
-# custom = "https://cdn.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build/"
+# custom = "https://fastly.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build"
 # ```
 [params.math.mathjax.loader.paths]
 

@@ -77,6 +77,17 @@
       {{- $warns = $warns | append "The parameter `params.navigation.in_section` has been removed since v1.0.0; post navigation now always follows sections." -}}
     {{- end -}}
   {{- end -}}
+  {{- with .Site.Params.mermaid -}}
+    {{- if isset . "zenuml" -}}
+      {{- $warns = $warns | append "The parameter `params.mermaid.zenuml` has been removed; ZenUML is built into Mermaid v13." -}}
+    {{- end -}}
+    {{- if isset . "layout_loaders" -}}
+      {{- $warns = $warns | append "The parameter `params.mermaid.layout_loaders` has been removed; mermaid-max includes built-in ELK, grid and tidy-tree layout engines." -}}
+    {{- end -}}
+    {{- if isset . "look" -}}
+      {{- $warns = $warns | append "The parameter `params.mermaid.look` has been removed; use `params.mermaid.hand_drawn` and theme names (e.g. `classic`, `neo`) instead." -}}
+    {{- end -}}
+  {{- end -}}
 
   {{- /* Nested camelCase key rename warnings */ -}}
   {{- $deprecatedNestedKeys := dict
@@ -91,7 +102,7 @@
     "watermark" (slice "row_spacing" "col_spacing" "font_size" "font_family")
     "busuanzi" (slice "site_views" "page_views")
     "image" (slice "cache_remote" "black_list")
-    "mermaid" (slice "security_level" "font_family" "layout_loaders")
+    "mermaid" (slice "security_level" "font_family")
     "codeblock" (slice "wrapper_class" "max_shown_lines" "line_nos_toggler" "line_wrap_toggler")
     "filetree" (slice "folder_slash" "ignore_list")
     "math.katex" (slice "copy_tex" "throw_on_error" "error_color")

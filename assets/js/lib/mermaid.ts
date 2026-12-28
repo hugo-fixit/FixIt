@@ -1,15 +1,16 @@
 /**
- * Mermaid runtime integration for FixIt.
+ * Mermaid v13 runtime integration for FixIt.
  *
  * This module is responsible for rendering and maintaining Mermaid diagrams after
- * bootstrapMermaid() loads Mermaid and optional extensions dynamically.
+ * bootstrapMermaid() registers the statically imported Mermaid module.
  *
  * Main responsibilities:
  * - Lazy render Mermaid blocks via IntersectionObserver to reduce initial cost.
  * - Render only the currently active diagram layer (light/dark), plus idle-time
  *   neutral rendering for fallback/print scenarios.
- * - Keep Mermaid global initialize() calls serialized to avoid concurrent
- *   initialize/render cross-talk.
+ * - Pass per-render config to Mermaid render() and bound concurrent work to
+ *   overlap lazy chunk loading without blocking other renders.
+ * - Preload all diagram types used on the page in parallel.
  * - Bind pan/zoom behavior and synchronize transforms across light/dark layers
  *   during theme switches.
  * - Wire diagram tab controls (diagram/code switch, zoom/reset/download actions).
@@ -18,10 +19,12 @@
  *
  * Public entrypoints:
  * - initMermaidRuntime(runtime): register loaded runtime dependencies and bind listeners.
- * - bootstrapMermaid(options): dynamic-import bootstrap entry used by template script.
+ * - bootstrapMermaid(module): bootstrap entry used by the static-import template script.
  */
 import type {
   MermaidConfig,
+  MermaidModuleExports,
+  MermaidRenderErrorSvg,
   MermaidRuntime,
   MermaidRuntimeModule,
   PanzoomInstance,
@@ -43,17 +46,22 @@ interface RenderOptions {
   darkMode: boolean
 }
 
+const MERMAID_RENDER_CONCURRENCY = 3
+
 let mermaid: MermaidRuntimeModule | null = null
+let mermaidRenderErrorSvg: MermaidRenderErrorSvg | null = null
 let config: MermaidConfig = {}
 let hasBoundGlobalEvents = false
 let mermaidContainerObserver: IntersectionObserver | null = null
-let mermaidRenderLock: Promise<void> = Promise.resolve()
-let mermaidConfigKey = ''
+let mermaidActiveRenders = 0
 let mermaidIdSeq = 0
+const mermaidRenderWaiters: Array<() => void> = []
+const mermaidWarningsLogged = new Set<string>()
+const preloadedMermaidTypes = new Set<string>()
 
 let panzoomInstances: WeakMap<SVGElement, PanzoomInstance> | null = null
 let panzoomWheelHosts: WeakSet<Element> | null = null
-let mermaidPanzoomGroups: WeakMap<Element, MermaidPanzoomGroup> | null = null
+let mermaidPanzoomGroups: Map<Element, MermaidPanzoomGroup> | null = null
 
 /**
  * Gets (and initializes) the pan/zoom shared state for a Mermaid diagram container.
@@ -69,7 +77,7 @@ function getMermaidPanzoomGroup(svg: SVGElement): MermaidPanzoomGroup | null {
     return null
 
   if (!mermaidPanzoomGroups)
-    mermaidPanzoomGroups = new WeakMap()
+    mermaidPanzoomGroups = new Map()
 
   let group = mermaidPanzoomGroups.get(container)
   if (!group) {
@@ -82,7 +90,7 @@ function getMermaidPanzoomGroup(svg: SVGElement): MermaidPanzoomGroup | null {
     mermaidPanzoomGroups.set(container, group)
   }
 
-  const svgs = container.querySelectorAll<SVGElement>('.mermaid svg, .mermaid-dark svg')
+  const svgs = container.querySelectorAll<SVGElement>('pre.mermaid svg, pre.mermaid-dark svg')
   svgs.forEach((item) => {
     group?.svgs.add(item)
   })
@@ -133,14 +141,26 @@ function applyPanzoomTransform(instance: PanzoomInstance | null | undefined, tra
 /**
  * Schedule low-priority work without blocking critical rendering.
  * @param task Deferred task callback.
- * @param timeout Timeout in milliseconds when browser supports requestIdleCallback.
  */
-function runWhenIdle(task: () => void, timeout = 0): void {
+function runWhenIdle(task: () => void): void {
   if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(task, { timeout })
+    window.requestIdleCallback(task, { timeout: 1000 })
     return
   }
   window.setTimeout(task, 80)
+}
+
+/**
+ * Checks whether an element is laid out and visible.
+ * @param el Candidate element.
+ * @returns Whether element has a visible box.
+ */
+function isVisible(el: Element): boolean {
+  const style = getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden')
+    return false
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0
 }
 
 /**
@@ -149,15 +169,7 @@ function runWhenIdle(task: () => void, timeout = 0): void {
  * @returns Whether node is currently visible and renderable.
  */
 function isNodeVisuallyActive(node: Element): boolean {
-  if (!isRenderContextActive(node))
-    return false
-
-  const nodeStyle = getComputedStyle(node)
-  if (nodeStyle.display === 'none' || nodeStyle.visibility === 'hidden')
-    return false
-
-  const rect = node.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0
+  return isRenderContextActive(node) && isVisible(node)
 }
 
 /**
@@ -192,8 +204,8 @@ function isRenderContextActive(el: Element): boolean {
  * @returns Current Mermaid theme.
  */
 function getTheme(): string {
-  const themes = config.themes ?? ['default', 'dark']
-  const lightTheme = themes[0] ?? 'default'
+  const themes = config.themes ?? ['classic', 'classic-dark']
+  const lightTheme = themes[0] ?? 'classic'
   const darkTheme = themes[1] ?? lightTheme
   return isDarkMode()
     ? darkTheme
@@ -201,46 +213,47 @@ function getTheme(): string {
 }
 
 /**
- * Mermaid uses global runtime config; initialize() affects subsequent render().
- * This lock serializes all render work to avoid concurrent initialize/render cross-talk.
- * @param task Async render task.
- * @returns Task result.
+ * Acquires a render slot for bounded concurrent rendering.
+ * @returns Promise resolved when a slot is available.
  */
-function withMermaidLock<T>(task: () => Promise<T>): Promise<T> {
-  const run = mermaidRenderLock.then(task, task)
-  // Keep the chain alive even after errors so subsequent renders are not blocked.
-  mermaidRenderLock = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+function acquireMermaidRenderSlot(): Promise<void> {
+  if (mermaidActiveRenders < MERMAID_RENDER_CONCURRENCY) {
+    mermaidActiveRenders++
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    mermaidRenderWaiters.push(resolve)
+  })
+}
+
+/** Releases a render slot and wakes the next waiter. */
+function releaseMermaidRenderSlot(): void {
+  const next = mermaidRenderWaiters.shift()
+  if (next)
+    next()
+  else
+    mermaidActiveRenders--
 }
 
 /**
- * Initializes Mermaid only when (theme, darkMode) changes.
- * @param theme Mermaid theme name.
- * @param darkMode Whether dark mode is currently active.
+ * Builds the per-render Mermaid v13 config for a theme layer.
+ * @param options Render options with theme and dark mode.
+ * @returns Per-call config object.
  */
-function ensureMermaidInitialized(theme: string, darkMode: boolean): void {
-  if (!mermaid)
-    return
-
-  const key = `${String(theme)}|${darkMode ? '1' : '0'}`
-  if (key === mermaidConfigKey)
-    return
-
-  // Mermaid initialize() mutates global runtime behavior for following render() calls.
-  mermaidConfigKey = key
-  mermaid.initialize({
-    startOnLoad: false,
-    darkMode,
-    theme,
+function getRenderConfig(options: RenderOptions): Record<string, unknown> {
+  const renderConfig: Record<string, unknown> = {
+    darkMode: options.darkMode,
+    theme: options.theme,
     securityLevel: config.securityLevel,
-    look: config.look,
-    layout: config.layout,
     fontFamily: config.fontFamily,
-    altFontFamily: config.fontFamily,
-  })
+  }
+  if (config.handDrawn)
+    renderConfig.handDrawn = true
+  if (config.htmlLabels)
+    renderConfig.htmlLabels = true
+  if (config.layout)
+    renderConfig.layout = config.layout
+  return renderConfig
 }
 
 /**
@@ -261,21 +274,28 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
     return
   }
 
-  await withMermaidLock(async () => {
-    if (!el || !mermaid || el.hasAttribute('data-processed') || !isRenderContextActive(el))
+  el.setAttribute('data-processing', '')
+  await acquireMermaidRenderSlot()
+  try {
+    if (!mermaid || el.hasAttribute('data-processed') || !isRenderContextActive(el))
       return
-
-    // Mark processing to prevent duplicate renders from intersect/theme/tab events.
-    if (!el.hasAttribute('data-processing'))
-      el.setAttribute('data-processing', '')
-
-    ensureMermaidInitialized(options.theme, options.darkMode)
 
     const id = `fixit-mermaid-${++mermaidIdSeq}`
     try {
-      const result = await mermaid.render(id, source, el)
+      const result = await mermaid.render(id, source, {
+        config: getRenderConfig(options),
+      })
       const svg = result?.svg ?? ''
       svg && (el.innerHTML = svg)
+
+      for (const warning of result?.warnings ?? []) {
+        const code = warning.code
+        if (code && !mermaidWarningsLogged.has(code)) {
+          mermaidWarningsLogged.add(code)
+          console.warn(`FixIt Mermaid warning [${code}]: ${warning.message ?? ''}`)
+        }
+      }
+
       if (typeof result?.bindFunctions === 'function') {
         try {
           result.bindFunctions(el)
@@ -285,29 +305,60 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
         }
       }
 
-      const svgEl = el.querySelector<SVGElement>('svg')
-      if (svgEl && !svgEl.id)
-        svgEl.id = id
-
-      el.removeAttribute('data-processing')
       el.setAttribute('data-processed', '')
 
-      const svgId = svgEl?.id ?? id
-      if (svgId) {
-        const renderedSvg = document.getElementById(svgId)
-        if (renderedSvg instanceof SVGElement)
-          bindMermaidPanzoom(renderedSvg)
+      const svgEl = el.querySelector<SVGElement>('svg')
+      if (svgEl) {
+        if (!svgEl.id)
+          svgEl.id = id
+        bindMermaidPanzoom(svgEl)
       }
     }
     catch (error) {
-      const errDiv = el.querySelector<HTMLElement>(`#d${id}`)
-      if (errDiv) {
-        el.innerHTML = errDiv.innerHTML
-      }
-      el.removeAttribute('data-processing')
+      const errorSvg = mermaidRenderErrorSvg?.(error)
+      if (errorSvg)
+        el.innerHTML = errorSvg
       el.setAttribute('data-processed', '')
       console.warn('FixIt Mermaid render failed:', error)
     }
+  }
+  finally {
+    el.removeAttribute('data-processing')
+    releaseMermaidRenderSlot()
+  }
+}
+
+/**
+ * Preloads all diagram types used on the page in parallel.
+ */
+function preloadMermaidDiagramTypes(): void {
+  if (!mermaid || typeof mermaid.preload !== 'function' || typeof mermaid.detectType !== 'function')
+    return
+  const runtime = mermaid
+  const types = new Set<string>()
+  document.querySelectorAll('.diagram-container').forEach((container) => {
+    const layer = Array.from(container.querySelectorAll<HTMLElement>('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral'))
+      .find(el => !el.querySelector('svg'))
+    const source = layer?.textContent?.trim() ?? ''
+    if (!source)
+      return
+    try {
+      const type = runtime.detectType?.(source)
+      if (type && !preloadedMermaidTypes.has(type))
+        types.add(type)
+    }
+    catch {
+      // Ignore diagrams whose type cannot be detected; render will report errors.
+    }
+  })
+  if (!types.size)
+    return
+
+  const pending = [...types]
+  pending.forEach(type => preloadedMermaidTypes.add(type))
+  void runtime.preload?.({ types: pending }).catch((error) => {
+    pending.forEach(type => preloadedMermaidTypes.delete(type))
+    console.warn('FixIt Mermaid preload failed:', error)
   })
 }
 
@@ -318,7 +369,7 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
  */
 function collectMermaidContainers(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('.diagram-container'))
-    .filter(container => container.querySelector('.mermaid, .mermaid-dark, .mermaid-neutral'))
+    .filter(container => container.querySelector('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral'))
 }
 
 /**
@@ -331,7 +382,7 @@ async function renderActiveLayerInContainer(container: Element | null): Promise<
     return
 
   const darkMode = isDarkMode()
-  const el = container.querySelector(darkMode ? '.mermaid-dark' : '.mermaid')
+  const el = container.querySelector(darkMode ? 'pre.mermaid-dark' : 'pre.mermaid')
   if (!el)
     return
   if (el.hasAttribute('data-processed') || el.querySelector('svg'))
@@ -347,21 +398,29 @@ async function renderActiveLayerInContainer(container: Element | null): Promise<
 
 /**
  * Neutral theme is not part of live light/dark switching UI.
- * Render it in idle time for print / fallback scenarios.
+ * Render it one by one in idle time for print / fallback scenarios so it
+ * never blocks active-layer renders triggered by scrolling or theme switches.
  */
 function scheduleNeutralRender(): void {
   if (window.matchMedia('only screen and (max-width: 960px)').matches)
     return
 
-  runWhenIdle(() => {
-    const neutralNodes = Array.from(document.querySelectorAll<Element>('.mermaid-neutral'))
-      .filter(el => !el.hasAttribute('data-processed'))
-      .filter(isRenderContextActive)
+  const neutralNodes = Array.from(document.querySelectorAll<Element>('pre.mermaid-neutral'))
+    .filter(el => !el.hasAttribute('data-processed') && isRenderContextActive(el))
+  let index = 0
 
-    neutralNodes.forEach((el) => {
+  const renderNext = (): void => {
+    while (index < neutralNodes.length) {
+      const el = neutralNodes[index++]
+      if (el.hasAttribute('data-processed'))
+        continue
       void renderMermaidElement(el, { theme: 'neutral', darkMode: false })
-    })
-  })
+        .then(() => runWhenIdle(renderNext))
+      return
+    }
+  }
+
+  runWhenIdle(renderNext)
 }
 
 /** Lazy rendering via IntersectionObserver. */
@@ -420,17 +479,11 @@ function observeMermaidContainers(root: ParentNode = document, refresh = false):
  * @returns Visible Mermaid SVG, or null.
  */
 function getActiveMermaidSvg(root: Element | null): SVGElement | null {
-  const nodes = root?.querySelectorAll('.mermaid, .mermaid-dark, .mermaid-neutral')
+  const nodes = root?.querySelectorAll('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral')
   if (!nodes?.length)
     return null
 
-  const visible = Array.from(nodes).find((el) => {
-    const style = getComputedStyle(el)
-    if (style.display === 'none' || style.visibility === 'hidden')
-      return false
-    const rect = el.getBoundingClientRect()
-    return rect.width > 0 && rect.height > 0
-  })
+  const visible = Array.from(nodes).find(isVisible)
 
   return visible?.querySelector<SVGElement>('svg') ?? null
 }
@@ -442,7 +495,7 @@ function getActiveMermaidSvg(root: Element | null): SVGElement | null {
 function bindMermaidPanzoom(svg: SVGElement): void {
   if (!svg.closest('.diagram-view'))
     return
-  if (!svg.closest('.mermaid, .mermaid-dark'))
+  if (!svg.closest('pre.mermaid, pre.mermaid-dark'))
     return
 
   if (!panzoomInstances)
@@ -466,7 +519,7 @@ function bindMermaidPanzoom(svg: SVGElement): void {
   if (group?.transform)
     applyPanzoomTransform(panzoom, group.transform)
 
-  const host = svg.closest<HTMLElement>('.mermaid, .mermaid-dark')
+  const host = svg.closest<HTMLElement>('pre.mermaid, pre.mermaid-dark')
   if (!host)
     return
   if (panzoomWheelHosts.has(host))
@@ -665,8 +718,21 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
     if (!(clonedSvg instanceof SVGElement))
       return
 
-    // Remove style attribute (transform etc.) that may interfere with proper rendering in external viewers
-    clonedSvg.removeAttribute('style')
+    // Remove responsive sizing and pan/zoom inline styles while preserving Mermaid theme CSS variables.
+    // @unocss-skip-start
+    const removableProps = [
+      'max-width',
+      'max-height',
+      'transform',
+      'transform-origin',
+      'transition',
+      'cursor',
+      'user-select',
+      'touch-action',
+    ]
+    // @unocss-skip-end
+    for (const prop of removableProps)
+      clonedSvg.style.removeProperty(prop)
     const xml = new XMLSerializer().serializeToString(clonedSvg)
     const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -698,7 +764,7 @@ function bindTabContainerChanged(): void {
       return
     observeMermaidContainers(panel, true)
     // Also schedule neutral layer render for the newly visible panel
-    const neutralNodes = panel.querySelectorAll<Element>('.mermaid-neutral')
+    const neutralNodes = panel.querySelectorAll<Element>('pre.mermaid-neutral')
     neutralNodes.forEach((el) => {
       if (!el.hasAttribute('data-processed'))
         void renderMermaidElement(el, { theme: 'neutral', darkMode: false })
@@ -708,22 +774,6 @@ function bindTabContainerChanged(): void {
 
 /** Binds theme switch sync for pan/zoom transforms across Mermaid layers. */
 function bindThemeSync(): void {
-  const getActivePanzoomSvg = (container: Element): SVGElement | null => {
-    const nodes = container.querySelectorAll('.mermaid, .mermaid-dark')
-    if (!nodes.length)
-      return null
-
-    const visible = Array.from(nodes).find((el) => {
-      const style = getComputedStyle(el)
-      if (style.display === 'none' || style.visibility === 'hidden')
-        return false
-      const rect = el.getBoundingClientRect()
-      return rect.width > 0 && rect.height > 0
-    })
-
-    return visible?.querySelector<SVGElement>('svg') ?? null
-  }
-
   const safeGetTransformFromSvg = (svg: SVGElement | null): PanzoomTransform | null => {
     const instance = svg
       ? panzoomInstances?.get(svg)
@@ -748,20 +798,20 @@ function bindThemeSync(): void {
     if (!mermaidPanzoomGroups)
       return
 
-    document.querySelectorAll('.diagram-view .diagram-container').forEach((container) => {
-      const currentActive = getActivePanzoomSvg(container)
+    for (const [container, group] of mermaidPanzoomGroups) {
+      if (!container.isConnected) {
+        mermaidPanzoomGroups.delete(container)
+        continue
+      }
+
+      const currentActive = getActiveMermaidSvg(container)
       // Read transform from the layer that was visible before theme flip.
       const fallbackSource = nowDark
-        ? container.querySelector<SVGElement>('.mermaid svg')
-        : container.querySelector<SVGElement>('.mermaid-dark svg')
+        ? container.querySelector<SVGElement>('pre.mermaid svg')
+        : container.querySelector<SVGElement>('pre.mermaid-dark svg')
 
-      const groupSeed = currentActive ?? fallbackSource
-      if (!groupSeed)
-        return
-
-      const group = getMermaidPanzoomGroup(groupSeed)
-      if (!group)
-        return
+      if (!currentActive && !fallbackSource)
+        continue
 
       const last = group.lastSvg
       const sourceSvg = last?.isConnected
@@ -772,13 +822,13 @@ function bindThemeSync(): void {
         group.transform = sourceTransform
 
       if (!group.transform)
-        return
+        continue
 
       if (currentActive) {
         const instance = panzoomInstances?.get(currentActive)
         applyPanzoomTransform(instance, group.transform)
       }
-    })
+    }
   }
 
   eventBus.on('fixit:switch-theme', ({ detail }) => {
@@ -792,11 +842,12 @@ function bindThemeSync(): void {
 
 /** Initializes Mermaid rendering, events, lazy loading and diagram controls. */
 function initMermaid(): void {
-  const mermaidElements = document.querySelectorAll('.mermaid, .mermaid-dark, .mermaid-neutral')
+  const mermaidElements = document.querySelectorAll('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral')
   if (!mermaidElements.length)
     return
 
   initDiagramControls()
+  preloadMermaidDiagramTypes()
   observeMermaidContainers()
   scheduleNeutralRender()
 }
@@ -820,50 +871,27 @@ function bindGlobalEventsOnce(): void {
 }
 
 /**
- * Initializes Mermaid runtime with externally loaded dependencies.
- * Accepts the core Mermaid module + optional zenuml/layout loaders.
- * @param runtime Runtime object with Mermaid module, config and optional extensions.
+ * Initializes Mermaid runtime with the loaded Mermaid module.
+ * @param runtime Runtime object with Mermaid module, config and error renderer.
  */
-export async function initMermaidRuntime(runtime: MermaidRuntime): Promise<void> {
+export function initMermaidRuntime(runtime: MermaidRuntime): void {
   mermaid = runtime.mermaid
+  mermaidRenderErrorSvg = runtime.renderErrorSvg ?? null
   config = runtime.config
 
-  const externalDiagrams: unknown[] = []
-  if (runtime.zenuml)
-    externalDiagrams.push(runtime.zenuml)
-
-  if (externalDiagrams.length && typeof mermaid.registerExternalDiagrams === 'function') {
-    try {
-      await mermaid.registerExternalDiagrams(externalDiagrams)
-    }
-    catch (error) {
-      console.warn('FixIt Mermaid registerExternalDiagrams failed:', error)
-    }
-  }
-
-  const loaders: unknown[] = []
-  runtime.loaders.forEach((item) => {
-    if (Array.isArray(item))
-      loaders.push(...item)
-    else
-      loaders.push(item)
-  })
-
-  if (loaders.length && typeof mermaid.registerLayoutLoaders === 'function') {
-    try {
-      mermaid.registerLayoutLoaders(loaders)
-    }
-    catch (error) {
-      console.warn('FixIt Mermaid registerLayoutLoaders failed:', error)
-    }
-  }
-
-  mermaid.startOnLoad = false
+  // Static import runs before DOMContentLoaded; disable startOnLoad before v13 schedules its load render.
+  mermaid.initialize({ startOnLoad: false })
   window.mermaid = mermaid
 
-  document.addEventListener('DOMContentLoaded', bindGlobalEventsOnce, { once: true })
-  if (document.readyState !== 'loading')
+  // Wait until main modules finish initializing on DOMContentLoaded.
+  if (document.readyState === 'complete') {
     bindGlobalEventsOnce()
+  }
+  else {
+    document.addEventListener('DOMContentLoaded', () => {
+      window.setTimeout(bindGlobalEventsOnce, 0)
+    }, { once: true })
+  }
 }
 
 /**
@@ -880,51 +908,14 @@ function unwrapModule<T>(mod: { default?: T } | T): T {
 
 /**
  * Bootstrap entry used by template-injected script.
- * Loads Mermaid and optional extensions via dynamic import and hands runtime to initMermaidRuntime.
+ * Receives the statically imported Mermaid module namespace and hands it to initMermaidRuntime.
+ * @param mermaidMod Mermaid ESM module namespace.
  */
-export async function bootstrapMermaid(): Promise<void> {
+export function bootstrapMermaid(mermaidMod: MermaidModuleExports): void {
   config = window.config?.mermaid ?? {}
-  const mermaidSource = config.cdn || 'https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs'
-  const zenumlSource = config.zenuml || ''
-  const layoutLoaderSources = config.layoutLoaders || []
-
-  try {
-    // Mermaid core module is required; optional modules degrade gracefully.
-    const mermaidMod = await import(mermaidSource)
-    const mermaid = unwrapModule<MermaidRuntimeModule>(mermaidMod)
-
-    let zenuml: unknown
-    if (zenumlSource) {
-      try {
-        const zenumlMod = await import(zenumlSource)
-        zenuml = unwrapModule(zenumlMod)
-      }
-      catch (error) {
-        console.warn('FixIt Mermaid zenuml load failed:', error)
-      }
-    }
-
-    const loaded = await Promise.all(layoutLoaderSources.map(async (source) => {
-      try {
-        const loaderMod = await import(source)
-        return unwrapModule(loaderMod)
-      }
-      catch (error) {
-        console.warn('FixIt Mermaid layout loader load failed:', source, error)
-        return null
-      }
-    }))
-
-    const runtime: MermaidRuntime = {
-      mermaid,
-      config,
-      zenuml,
-      // Keep only successfully loaded optional loaders.
-      loaders: loaded.filter(item => item !== null),
-    }
-    await initMermaidRuntime(runtime)
-  }
-  catch (error) {
-    console.warn('FixIt Mermaid bootstrap failed:', error)
-  }
+  initMermaidRuntime({
+    mermaid: unwrapModule<MermaidRuntimeModule>(mermaidMod),
+    config,
+    renderErrorSvg: mermaidMod.renderErrorSvg,
+  })
 }

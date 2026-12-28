@@ -366,9 +366,10 @@
 
 {{- /* Mermaid module */ -}}
 {{- if .Store.Get "hasMermaid" | and (not $isArchivesOrOffline) -}}
-  {{- $options := dict "format" "esm" -}}
-  {{- $mermaidModule := dict "Resource" (resources.Get "js/lib/mermaid.ts") "Build" $options "Fingerprint" $fingerprint | partial "function/js-build.html" -}}
+  {{- $mermaidModule := .Store.Get "mermaidModule" -}}
+  {{- $mermaidCDN := .Store.Get "mermaidCDN" -}}
   {{- $bootstrapJS := dict
+    "MermaidCDNURL" $mermaidCDN
     "MermaidModuleURL" $mermaidModule.RelPermalink
     | partial "gen/mermaid-bootstrap.html"
     | htmlUnescape

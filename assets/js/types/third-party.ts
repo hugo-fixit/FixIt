@@ -1,33 +1,52 @@
 export interface MermaidConfig {
   wrapper?: boolean
   cdn?: string
-  zenuml?: string
   themes?: string[]
   securityLevel?: string
-  look?: string
+  handDrawn?: boolean
+  htmlLabels?: boolean
   fontFamily?: string
-  layoutLoaders?: string[]
   layout?: string
+}
+
+export interface MermaidWarning {
+  code?: string
+  message?: string
 }
 
 export interface MermaidRenderResult {
   svg?: string
   bindFunctions?: (element: Element) => void
+  warnings?: MermaidWarning[]
+}
+
+export type MermaidRenderErrorSvg = (error: unknown, options?: { version?: string }) => string
+
+export interface MermaidRenderOptions {
+  config?: Record<string, unknown>
+}
+
+export interface MermaidPreloadRequest {
+  types?: string[]
+  themes?: string[]
 }
 
 export interface MermaidRuntimeModule {
-  startOnLoad: boolean
   initialize: (config: Record<string, unknown>) => void
-  render: (id: string, source: string, container?: Element) => Promise<MermaidRenderResult>
-  registerExternalDiagrams?: (diagrams: unknown[]) => Promise<void>
-  registerLayoutLoaders?: (loaders: unknown[]) => void
+  render: (id: string, source: string, options?: MermaidRenderOptions) => Promise<MermaidRenderResult>
+  detectType?: (text: string) => string
+  preload?: (request: MermaidPreloadRequest) => Promise<void>
+}
+
+export interface MermaidModuleExports {
+  default?: MermaidRuntimeModule
+  renderErrorSvg?: MermaidRenderErrorSvg
 }
 
 export interface MermaidRuntime {
   mermaid: MermaidRuntimeModule
   config: MermaidConfig
-  zenuml?: unknown
-  loaders: unknown[]
+  renderErrorSvg?: MermaidRenderErrorSvg
 }
 
 export interface PanzoomTransform {

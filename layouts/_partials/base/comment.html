@@ -403,11 +403,11 @@
 {{- /* KaTeX for Twikoo */ -}}
 {{- if $twikoo.enable | and $twikoo.katex -}}
   {{- $katexVersion := "0.16.47" -}}
-  {{- $source := printf "https://cdn.jsdelivr.net/npm/katex@%s/dist/katex.min.css" $katexVersion -}}
+  {{- $source := printf "https://fastly.jsdelivr.net/npm/katex@%s/dist/katex.min.css" $katexVersion -}}
   {{- dict "Source" $source "Fingerprint" $fingerprint | dict "Page" . "Data" | partial "store/style.html" -}}
-  {{- $source := printf "https://cdn.jsdelivr.net/npm/katex@%s/dist/katex.min.js" $katexVersion -}}
+  {{- $source := printf "https://fastly.jsdelivr.net/npm/katex@%s/dist/katex.min.js" $katexVersion -}}
   {{- dict "Source" $source "Fingerprint" $fingerprint "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
-  {{- $source := printf "https://cdn.jsdelivr.net/npm/katex@%s/dist/contrib/auto-render.min.js" $katexVersion -}}
+  {{- $source := printf "https://fastly.jsdelivr.net/npm/katex@%s/dist/contrib/auto-render.min.js" $katexVersion -}}
   {{- dict "Source" $source "Fingerprint" $fingerprint "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
 {{- end -}}
 

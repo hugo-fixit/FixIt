@@ -160,6 +160,7 @@ export class CodeModule implements CodeService {
    */
   initFullscreenCode(codeBlock: HTMLElement) {
     const fullscreenBtn = codeBlock.querySelector<HTMLElement>('.code-header .fullscreen-btn')
+      ?? codeBlock.closest<HTMLElement>('.code-tabs')?.querySelector<HTMLElement>('.tabs-actions .fullscreen-btn')
     if (!fullscreenBtn)
       return
     fullscreenBtn.addEventListener('click', () => {
