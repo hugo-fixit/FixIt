@@ -95,7 +95,26 @@
     {{- dict "Source" $source "Fingerprint" $fingerprint "Defer" true | dict "Page" $ "Data" | partial "store/script.html" -}}
   {{- end -}}
   {{- $mermaid := dict "Page" . "Key" "mermaid" "ToCamel" true | partial "function/param.html" -}}
-  {{- $config = dict "mermaid" $mermaid | merge $config -}}
+  {{- $diagrams := .Store.Get "diagrams" -}}
+  {{- $runtime := .Store.Get "mermaidModule" -}}
+  {{- $entry := $runtime -}}
+  {{- if in $diagrams.engines "mermaid" -}}
+    {{- $bootstrapJS := dict
+      "MermaidCDNURL" (.Store.Get "mermaidCDN")
+      "MermaidModuleURL" $runtime.RelPermalink
+      | partial "gen/mermaid-bootstrap.html"
+      | htmlUnescape
+    -}}
+    {{- $path := printf "js/lib/mermaid-bootstrap-%s.js" (md5 $bootstrapJS) -}}
+    {{- $bootstrap := dict "Resource" (resources.FromString $path $bootstrapJS) "Minify" hugo.IsProduction | partial "function/js-build.html" -}}
+    {{- if $diagrams.pele -}}
+      {{- $diagrams = merge $diagrams (dict "mermaidBootstrap" $bootstrap.RelPermalink) -}}
+    {{- else -}}
+      {{- $entry = $bootstrap -}}
+    {{- end -}}
+  {{- end -}}
+  {{- .Store.Set "diagramEntry" $entry -}}
+  {{- $config = merge $config (dict "mermaid" $mermaid "diagrams" $diagrams) -}}
 {{- end -}}
 
 {{- /* twemoji */ -}}
@@ -364,21 +383,12 @@
 {{- /* File-tree plugin */ -}}
 {{- dict "Source" "js/lib/file-tree.ts" "Build" true "Fingerprint" $fingerprint "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
 
-{{- /* Mermaid module */ -}}
-{{- if .Store.Get "hasMermaid" | and (not $isArchivesOrOffline) -}}
-  {{- $mermaidModule := .Store.Get "mermaidModule" -}}
-  {{- $mermaidCDN := .Store.Get "mermaidCDN" -}}
-  {{- $bootstrapJS := dict
-    "MermaidCDNURL" $mermaidCDN
-    "MermaidModuleURL" $mermaidModule.RelPermalink
-    | partial "gen/mermaid-bootstrap.html"
-    | htmlUnescape
-  -}}
-  {{- dict "Content" $bootstrapJS "Path" "js/lib/mermaid-bootstrap.js" "Minify" hugo.IsProduction "Attr" `type="module"` "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
-{{- end -}}
-
 {{- /* Theme main bundle (built once in head/index.html) */ -}}
 {{- dict "Resource" (.Site.Store.Get "mainJS") "Defer" true | dict "Page" . "Data" | partial "store/script.html" -}}
+
+{{- with .Store.Get "diagramEntry" -}}
+  {{- dict "Resource" . "Attr" `type="module"` | dict "Page" $ "Data" | partial "store/script.html" -}}
+{{- end -}}
 
 {{- /* Custom assets block */ -}}
 {{- block "custom-assets" . }}{{ end -}}

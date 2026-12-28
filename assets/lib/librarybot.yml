@@ -166,6 +166,14 @@ libraries:
       items:
         - from: dist/panzoom.min.js
           to: panzoom/panzoom.min.js
+  - npm: pele
+    version: 1.13.0
+    local:
+      items:
+        - from: dist/pele.js
+          to: pele/pele.js
+        - from: LICENSE
+          to: pele/LICENSE
   - npm: sharer.js
     version: 0.5.4
     local:

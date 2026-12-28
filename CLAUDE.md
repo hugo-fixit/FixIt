@@ -56,7 +56,7 @@ pnpm lint              # Run ESLint
 pnpm typecheck         # Run TypeScript type checking
 ```
 
-There are no unit tests. Verify changes by building `pnpm build:demo` or `pnpm build:test` and inspecting the output.
+Run `pnpm test:diagrams` for diagram configuration and asset selection. Install Chromium once with `pnpm -C apps/test exec playwright-core install chromium --only-shell`, then run `pnpm test:diagrams:browser` for rendering and print regressions. Verify theme changes by building `pnpm build:demo` or `pnpm build:test` and inspecting the output.
 
 ## Architecture
 

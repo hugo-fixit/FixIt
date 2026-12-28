@@ -4,5 +4,8 @@
   "scripts": {
     "build": "hugo --themesDir ../.. --theme . --gc --minify --logLevel info",
     "dev": "hugo server --themesDir ../.. --theme . -D --disableFastRender --navigateToChanged --ignoreCache -O"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
   }
 }

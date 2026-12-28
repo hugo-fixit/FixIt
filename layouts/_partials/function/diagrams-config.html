@@ -1,0 +1,28 @@
+{{- $options := partial "function/param.html" (dict "Page" .Page "Key" "diagrams" "ToCamel" true) -}}
+{{- $engines := slice "mermaid" -}}
+{{- if isset $options "engines" -}}
+  {{- $engines = $options.engines -}}
+{{- end -}}
+{{- if not (and (reflect.IsSlice $engines) $engines) -}}
+  {{- errorf "[FixIt] diagrams.engines must list at least one renderer on %s" .Page.RelPermalink -}}
+{{- else -}}
+  {{- range $engines -}}
+    {{- if not (in (slice "mermaid" "pele") .) -}}
+      {{- errorf "[FixIt] unknown diagram engine %q on %s" . $.Page.RelPermalink -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $config := dict "engines" (uniq $engines) -}}
+{{- if in $engines "pele" -}}
+  {{- $pele := $options.pele | default dict -}}
+  {{- with $pele.cdn | default .CDN.peleJS -}}
+    {{- $pele = merge $pele (dict "cdn" (relURL .)) -}}
+  {{- else -}}
+    {{- $module := resources.Get "lib/pele/pele.js" -}}
+    {{- with .Fingerprint -}}{{- $module = $module | fingerprint . -}}{{- end -}}
+    {{- $license := (resources.Get "lib/pele/LICENSE").RelPermalink -}}
+    {{- $pele = merge $pele (dict "cdn" $module.RelPermalink) -}}
+  {{- end -}}
+  {{- $config = merge $config (dict "pele" $pele) -}}
+{{- end -}}
+{{- return $config -}}
