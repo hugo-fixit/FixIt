@@ -154,7 +154,7 @@
   {{- $mermaid := dict "Page" . "Key" "mermaid" "ToCamel" true | partial "function/param.html" -}}
   {{- $mermaidModule := dict "Resource" (resources.Get "js/lib/mermaid.ts") "Build" (dict "format" "esm") "Fingerprint" $fingerprint | partial "function/js-build.html" -}}
   {{- .Store.Set "mermaidModule" $mermaidModule -}}
-  {{- $cdnURL := $mermaid.cdn | default "https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs" -}}
+  {{- $cdnURL := $mermaid.cdn | default "https://fastly.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs" -}}
   {{- .Store.Set "mermaidCDN" $cdnURL -}}
   <link rel="modulepreload" href="{{ $mermaidModule.RelPermalink }}">
   <link rel="modulepreload" href="{{ $cdnURL }}"{{ if (urls.Parse $cdnURL).Host }} crossorigin="anonymous"{{ end }}>

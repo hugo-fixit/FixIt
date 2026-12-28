@@ -8,8 +8,9 @@
  * - Lazy render Mermaid blocks via IntersectionObserver to reduce initial cost.
  * - Render only the currently active diagram layer (light/dark), plus idle-time
  *   neutral rendering for fallback/print scenarios.
- * - Keep Mermaid global initialize() calls serialized to avoid concurrent
- *   initialize/render cross-talk.
+ * - Pass per-render config to Mermaid render() and bound concurrent work to
+ *   overlap lazy chunk loading without blocking other renders.
+ * - Preload all diagram types used on the page in parallel.
  * - Bind pan/zoom behavior and synchronize transforms across light/dark layers
  *   during theme switches.
  * - Wire diagram tab controls (diagram/code switch, zoom/reset/download actions).
@@ -45,19 +46,22 @@ interface RenderOptions {
   darkMode: boolean
 }
 
+const MERMAID_RENDER_CONCURRENCY = 3
+
 let mermaid: MermaidRuntimeModule | null = null
 let mermaidRenderErrorSvg: MermaidRenderErrorSvg | null = null
 let config: MermaidConfig = {}
 let hasBoundGlobalEvents = false
 let mermaidContainerObserver: IntersectionObserver | null = null
-let mermaidRenderLock: Promise<void> = Promise.resolve()
-let mermaidConfigKey = ''
+let mermaidActiveRenders = 0
 let mermaidIdSeq = 0
+const mermaidRenderWaiters: Array<() => void> = []
 const mermaidWarningsLogged = new Set<string>()
+const preloadedMermaidTypes = new Set<string>()
 
 let panzoomInstances: WeakMap<SVGElement, PanzoomInstance> | null = null
 let panzoomWheelHosts: WeakSet<Element> | null = null
-let mermaidPanzoomGroups: WeakMap<Element, MermaidPanzoomGroup> | null = null
+let mermaidPanzoomGroups: Map<Element, MermaidPanzoomGroup> | null = null
 
 /**
  * Gets (and initializes) the pan/zoom shared state for a Mermaid diagram container.
@@ -73,7 +77,7 @@ function getMermaidPanzoomGroup(svg: SVGElement): MermaidPanzoomGroup | null {
     return null
 
   if (!mermaidPanzoomGroups)
-    mermaidPanzoomGroups = new WeakMap()
+    mermaidPanzoomGroups = new Map()
 
   let group = mermaidPanzoomGroups.get(container)
   if (!group) {
@@ -209,50 +213,47 @@ function getTheme(): string {
 }
 
 /**
- * Mermaid uses global runtime config; initialize() affects subsequent render().
- * This lock serializes all render work to avoid concurrent initialize/render cross-talk.
- * @param task Async render task.
- * @returns Task result.
+ * Acquires a render slot for bounded concurrent rendering.
+ * @returns Promise resolved when a slot is available.
  */
-function withMermaidLock<T>(task: () => Promise<T>): Promise<T> {
-  const run = mermaidRenderLock.then(task, task)
-  // Keep the chain alive even after errors so subsequent renders are not blocked.
-  mermaidRenderLock = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+function acquireMermaidRenderSlot(): Promise<void> {
+  if (mermaidActiveRenders < MERMAID_RENDER_CONCURRENCY) {
+    mermaidActiveRenders++
+    return Promise.resolve()
+  }
+  return new Promise((resolve) => {
+    mermaidRenderWaiters.push(resolve)
+  })
+}
+
+/** Releases a render slot and wakes the next waiter. */
+function releaseMermaidRenderSlot(): void {
+  const next = mermaidRenderWaiters.shift()
+  if (next)
+    next()
+  else
+    mermaidActiveRenders--
 }
 
 /**
- * Initializes Mermaid only when (theme, darkMode) changes.
- * @param theme Mermaid theme name.
- * @param darkMode Whether dark mode is currently active.
+ * Builds the per-render Mermaid v13 config for a theme layer.
+ * @param options Render options with theme and dark mode.
+ * @returns Per-call config object.
  */
-function ensureMermaidInitialized(theme: string, darkMode: boolean): void {
-  if (!mermaid)
-    return
-
-  const key = `${String(theme)}|${darkMode ? '1' : '0'}`
-  if (key === mermaidConfigKey)
-    return
-
-  // Mermaid initialize() mutates global runtime behavior for following render() calls.
-  mermaidConfigKey = key
-  const initConfig: Record<string, unknown> = {
-    startOnLoad: false,
-    darkMode,
-    theme,
+function getRenderConfig(options: RenderOptions): Record<string, unknown> {
+  const renderConfig: Record<string, unknown> = {
+    darkMode: options.darkMode,
+    theme: options.theme,
     securityLevel: config.securityLevel,
     fontFamily: config.fontFamily,
   }
   if (config.handDrawn)
-    initConfig.handDrawn = true
+    renderConfig.handDrawn = true
   if (config.htmlLabels)
-    initConfig.htmlLabels = true
+    renderConfig.htmlLabels = true
   if (config.layout)
-    initConfig.layout = config.layout
-  mermaid.initialize(initConfig)
+    renderConfig.layout = config.layout
+  return renderConfig
 }
 
 /**
@@ -273,19 +274,17 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
     return
   }
 
-  await withMermaidLock(async () => {
-    if (!el || !mermaid || el.hasAttribute('data-processed') || !isRenderContextActive(el))
+  el.setAttribute('data-processing', '')
+  await acquireMermaidRenderSlot()
+  try {
+    if (!mermaid || el.hasAttribute('data-processed') || !isRenderContextActive(el))
       return
-
-    // Mark processing to prevent duplicate renders from intersect/theme/tab events.
-    if (!el.hasAttribute('data-processing'))
-      el.setAttribute('data-processing', '')
-
-    ensureMermaidInitialized(options.theme, options.darkMode)
 
     const id = `fixit-mermaid-${++mermaidIdSeq}`
     try {
-      const result = await mermaid.render(id, source)
+      const result = await mermaid.render(id, source, {
+        config: getRenderConfig(options),
+      })
       const svg = result?.svg ?? ''
       svg && (el.innerHTML = svg)
 
@@ -306,7 +305,6 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
         }
       }
 
-      el.removeAttribute('data-processing')
       el.setAttribute('data-processed', '')
 
       const svgEl = el.querySelector<SVGElement>('svg')
@@ -320,10 +318,47 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
       const errorSvg = mermaidRenderErrorSvg?.(error)
       if (errorSvg)
         el.innerHTML = errorSvg
-      el.removeAttribute('data-processing')
       el.setAttribute('data-processed', '')
       console.warn('FixIt Mermaid render failed:', error)
     }
+  }
+  finally {
+    el.removeAttribute('data-processing')
+    releaseMermaidRenderSlot()
+  }
+}
+
+/**
+ * Preloads all diagram types used on the page in parallel.
+ */
+function preloadMermaidDiagramTypes(): void {
+  if (!mermaid || typeof mermaid.preload !== 'function' || typeof mermaid.detectType !== 'function')
+    return
+  const runtime = mermaid
+  const types = new Set<string>()
+  document.querySelectorAll('.diagram-container').forEach((container) => {
+    const layer = Array.from(container.querySelectorAll<HTMLElement>('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral'))
+      .find(el => !el.querySelector('svg'))
+    const source = layer?.textContent?.trim() ?? ''
+    if (!source)
+      return
+    try {
+      const type = runtime.detectType?.(source)
+      if (type && !preloadedMermaidTypes.has(type))
+        types.add(type)
+    }
+    catch {
+      // Ignore diagrams whose type cannot be detected; render will report errors.
+    }
+  })
+  if (!types.size)
+    return
+
+  const pending = [...types]
+  pending.forEach(type => preloadedMermaidTypes.add(type))
+  void runtime.preload?.({ types: pending }).catch((error) => {
+    pending.forEach(type => preloadedMermaidTypes.delete(type))
+    console.warn('FixIt Mermaid preload failed:', error)
   })
 }
 
@@ -759,20 +794,20 @@ function bindThemeSync(): void {
     if (!mermaidPanzoomGroups)
       return
 
-    document.querySelectorAll('.diagram-view .diagram-container').forEach((container) => {
+    for (const [container, group] of mermaidPanzoomGroups) {
+      if (!container.isConnected) {
+        mermaidPanzoomGroups.delete(container)
+        continue
+      }
+
       const currentActive = getActiveMermaidSvg(container)
       // Read transform from the layer that was visible before theme flip.
       const fallbackSource = nowDark
         ? container.querySelector<SVGElement>('pre.mermaid svg')
         : container.querySelector<SVGElement>('pre.mermaid-dark svg')
 
-      const groupSeed = currentActive ?? fallbackSource
-      if (!groupSeed)
-        return
-
-      const group = getMermaidPanzoomGroup(groupSeed)
-      if (!group)
-        return
+      if (!currentActive && !fallbackSource)
+        continue
 
       const last = group.lastSvg
       const sourceSvg = last?.isConnected
@@ -783,13 +818,13 @@ function bindThemeSync(): void {
         group.transform = sourceTransform
 
       if (!group.transform)
-        return
+        continue
 
       if (currentActive) {
         const instance = panzoomInstances?.get(currentActive)
         applyPanzoomTransform(instance, group.transform)
       }
-    })
+    }
   }
 
   eventBus.on('fixit:switch-theme', ({ detail }) => {
@@ -808,6 +843,7 @@ function initMermaid(): void {
     return
 
   initDiagramControls()
+  preloadMermaidDiagramTypes()
   observeMermaidContainers()
   scheduleNeutralRender()
 }
@@ -839,7 +875,8 @@ export function initMermaidRuntime(runtime: MermaidRuntime): void {
   mermaidRenderErrorSvg = runtime.renderErrorSvg ?? null
   config = runtime.config
 
-  mermaid.startOnLoad = false
+  // Static import runs before DOMContentLoaded; disable startOnLoad before v13 schedules its load render.
+  mermaid.initialize({ startOnLoad: false })
   window.mermaid = mermaid
 
   // Wait until main modules finish initializing on DOMContentLoaded.

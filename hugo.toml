@@ -763,7 +763,7 @@ highlight_list = []
 wrapper = true
 # Mermaid ESM module CDN source.
 # The default uses mermaid-max, which includes built-in plugins and layout engines.
-cdn = "https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs"
+cdn = "https://fastly.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs"
 # Light and dark theme names. See: [Available Themes](https://mermaid.js.org/config/theming.html#available-themes).
 # Available values include: ["classic", "classic-dark", "default", "dark", "neutral", "forest", "base", "neo", "neo-dark"].
 themes = [

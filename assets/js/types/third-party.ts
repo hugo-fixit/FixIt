@@ -22,10 +22,20 @@ export interface MermaidRenderResult {
 
 export type MermaidRenderErrorSvg = (error: unknown, options?: { version?: string }) => string
 
+export interface MermaidRenderOptions {
+  config?: Record<string, unknown>
+}
+
+export interface MermaidPreloadRequest {
+  types?: string[]
+  themes?: string[]
+}
+
 export interface MermaidRuntimeModule {
-  startOnLoad: boolean
   initialize: (config: Record<string, unknown>) => void
-  render: (id: string, source: string) => Promise<MermaidRenderResult>
+  render: (id: string, source: string, options?: MermaidRenderOptions) => Promise<MermaidRenderResult>
+  detectType?: (text: string) => string
+  preload?: (request: MermaidPreloadRequest) => Promise<void>
 }
 
 export interface MermaidModuleExports {
