@@ -17,7 +17,7 @@ function bootstrapMathJax() {
 
   const loadMathJax = () => {
     const script = document.createElement('script')
-    script.src = params.cdn || 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js'
+    script.src = params.cdn || 'https://fastly.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js'
     script.async = true
     document.head.appendChild(script)
   }
