@@ -1,5 +1,5 @@
 import type { CSEConfig, PagefindConfig, SearchConfig } from '../modules/search/types'
-import type { MermaidConfig } from './third-party'
+import type { DiagramsConfig, MermaidConfig } from './third-party'
 
 /** Mask overlay handler */
 export interface MaskOverlayHandler {
@@ -25,6 +25,7 @@ export interface FixItConfig {
   watermark?: WatermarkConfig
   pangu?: PanguConfig
   mathjax?: MathJaxConfig
+  diagrams?: DiagramsConfig
   mermaid?: MermaidConfig
   lightgallery?: boolean
   tooltip?: boolean

@@ -53,9 +53,9 @@
     <div class="tabs-content">
       <div class="code-block diagram-view active" data-filename="{{ $filename }}">
         <div class="diagram-container">
-          <pre class="mermaid">{{ $code | safeHTML }}</pre>
-          <pre class="mermaid-dark">{{ $code | safeHTML }}</pre>
-          <pre class="mermaid-neutral">{{ $code | safeHTML }}</pre>
+          <pre class="mermaid">{{ $code }}</pre>
+          <pre class="mermaid-dark">{{ $code }}</pre>
+          <pre class="mermaid-neutral">{{ $code }}</pre>
         </div>
       </div>
       {{- $codeFence | .Page.RenderString (dict "display" "block") -}}
@@ -64,11 +64,11 @@
   {{- .Page.Store.Set "hasPanzoom" true -}}
 {{- else -}}
   <div class="diagram-container">
-    <pre class="mermaid">{{ $code | safeHTML }}</pre>
-    <pre class="mermaid-dark">{{ $code | safeHTML }}</pre>
-    <pre class="mermaid-neutral">{{ $code | safeHTML }}</pre>
+    <pre class="mermaid">{{ $code }}</pre>
+    <pre class="mermaid-dark">{{ $code }}</pre>
+    <pre class="mermaid-neutral">{{ $code }}</pre>
     {{- dict "Label" "Copy Mermaid code" | partial "plugin/diagram-copy-btn.html" -}}
-    <template><pre>{{ $code | safeHTML }}</pre></template>
+    <template><pre>{{ $code }}</pre></template>
   </div>
 {{- end -}}
 

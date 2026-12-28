@@ -1,8 +1,8 @@
 /**
  * Mermaid v13 runtime integration for FixIt.
  *
- * This module is responsible for rendering and maintaining Mermaid diagrams after
- * bootstrapMermaid() registers the statically imported Mermaid module.
+ * Mermaid is the default renderer. Pages that opt into Pele can load the
+ * Mermaid bootstrap on demand when a diagram needs it.
  *
  * Main responsibilities:
  * - Lazy render Mermaid blocks via IntersectionObserver to reduce initial cost.
@@ -18,7 +18,7 @@
  *   and re-observe/re-render affected containers when context changes.
  *
  * Public entrypoints:
- * - initMermaidRuntime(runtime): register loaded runtime dependencies and bind listeners.
+ * - initMermaidRuntime(runtime): register loaded runtime dependencies.
  * - bootstrapMermaid(module): bootstrap entry used by the static-import template script.
  */
 import type {
@@ -33,6 +33,7 @@ import type {
 } from '../types'
 import { eventBus } from '../core/event-bus'
 import { isDarkMode } from '../utils'
+import { exportPeleSvg, renderPele } from './pele'
 
 interface MermaidPanzoomGroup {
   container: Element
@@ -58,6 +59,10 @@ let mermaidIdSeq = 0
 const mermaidRenderWaiters: Array<() => void> = []
 const mermaidWarningsLogged = new Set<string>()
 const preloadedMermaidTypes = new Set<string>()
+const pendingRenders = new WeakMap<HTMLElement, Promise<void>>()
+const peleDiagrams = new WeakMap<HTMLElement, Awaited<ReturnType<typeof renderPele>>>()
+const screenHosts = 'pre.mermaid, pre.mermaid-dark, .pele-output'
+let printing = false
 
 let panzoomInstances: WeakMap<SVGElement, PanzoomInstance> | null = null
 let panzoomWheelHosts: WeakSet<Element> | null = null
@@ -90,10 +95,20 @@ function getMermaidPanzoomGroup(svg: SVGElement): MermaidPanzoomGroup | null {
     mermaidPanzoomGroups.set(container, group)
   }
 
-  const svgs = container.querySelectorAll<SVGElement>('pre.mermaid svg, pre.mermaid-dark svg')
-  svgs.forEach((item) => {
-    group?.svgs.add(item)
-  })
+  for (const previous of group.svgs) {
+    if (previous.isConnected)
+      continue
+    const instance = panzoomInstances?.get(previous)
+    if (instance) {
+      group.transform = {
+        ...instance.getPan(),
+        scale: instance.getScale(),
+      }
+      instance.destroy()
+    }
+    group.svgs.delete(previous)
+  }
+  group.svgs.add(svg)
 
   return group
 }
@@ -262,68 +277,55 @@ function getRenderConfig(options: RenderOptions): Record<string, unknown> {
  * @param el Mermaid host element.
  * @param options Render options with theme and dark mode.
  */
-async function renderMermaidElement(el: Element | null, options: RenderOptions): Promise<void> {
-  if (!el || !mermaid || el.hasAttribute('data-processed') || el.hasAttribute('data-processing'))
-    return
-  if (!isRenderContextActive(el))
-    return
+async function renderMermaidElement(el: HTMLElement, options: RenderOptions): Promise<void> {
+  const bootstrap = window.config.diagrams?.mermaidBootstrap
+  if (!mermaid && bootstrap)
+    await import(bootstrap)
+  if (!mermaid)
+    throw new Error('Mermaid is unavailable')
 
   const source = el.textContent?.trim() ?? ''
-  if (!source) {
-    el.setAttribute('data-processed', '')
-    return
-  }
-
-  el.setAttribute('data-processing', '')
   await acquireMermaidRenderSlot()
   try {
-    if (!mermaid || el.hasAttribute('data-processed') || !isRenderContextActive(el))
+    if (!isRenderContextActive(el))
       return
-
     const id = `fixit-mermaid-${++mermaidIdSeq}`
-    try {
-      const result = await mermaid.render(id, source, {
-        config: getRenderConfig(options),
-      })
-      const svg = result?.svg ?? ''
-      svg && (el.innerHTML = svg)
+    const result = await mermaid.render(id, source, {
+      config: getRenderConfig(options),
+    })
+    if (!el.closest('[data-mermaid-observed]') || !el.isConnected)
+      return
+    if (!result.svg?.trim())
+      throw new Error('Mermaid returned an empty diagram')
+    el.innerHTML = result.svg
 
-      for (const warning of result?.warnings ?? []) {
-        const code = warning.code
-        if (code && !mermaidWarningsLogged.has(code)) {
-          mermaidWarningsLogged.add(code)
-          console.warn(`FixIt Mermaid warning [${code}]: ${warning.message ?? ''}`)
-        }
-      }
-
-      if (typeof result?.bindFunctions === 'function') {
-        try {
-          result.bindFunctions(el)
-        }
-        catch {
-          // Ignore bind errors from third-party diagrams.
-        }
-      }
-
-      el.setAttribute('data-processed', '')
-
-      const svgEl = el.querySelector<SVGElement>('svg')
-      if (svgEl) {
-        if (!svgEl.id)
-          svgEl.id = id
-        bindMermaidPanzoom(svgEl)
+    for (const warning of result?.warnings ?? []) {
+      const code = warning.code
+      if (code && !mermaidWarningsLogged.has(code)) {
+        mermaidWarningsLogged.add(code)
+        console.warn(`FixIt Mermaid warning [${code}]: ${warning.message ?? ''}`)
       }
     }
-    catch (error) {
-      const errorSvg = mermaidRenderErrorSvg?.(error)
-      if (errorSvg)
-        el.innerHTML = errorSvg
-      el.setAttribute('data-processed', '')
-      console.warn('FixIt Mermaid render failed:', error)
+
+    if (typeof result?.bindFunctions === 'function') {
+      try {
+        result.bindFunctions(el)
+      }
+      catch {
+        // Ignore bind errors from third-party diagrams.
+      }
+    }
+
+    el.setAttribute('data-processed', '')
+
+    const svgEl = el.querySelector<SVGElement>('svg')
+    if (svgEl) {
+      if (!svgEl.id)
+        svgEl.id = id
+      bindMermaidPanzoom(svgEl)
     }
   }
   finally {
-    el.removeAttribute('data-processing')
     releaseMermaidRenderSlot()
   }
 }
@@ -369,58 +371,130 @@ function preloadMermaidDiagramTypes(): void {
  */
 function collectMermaidContainers(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>('.diagram-container'))
-    .filter(container => container.querySelector('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral'))
+    .filter(container => container.querySelector(screenHosts))
 }
 
-/**
- * Core rule: render only when the active layer is visible and not rendered yet.
- * Active layer is `.mermaid` in light mode or `.mermaid-dark` in dark mode.
- * @param container Diagram container.
- */
-async function renderActiveLayerInContainer(container: Element | null): Promise<void> {
-  if (!container)
+async function renderLayer(container: HTMLElement, neutral: boolean): Promise<void> {
+  if (!container.hasAttribute('data-mermaid-observed') || !isRenderContextActive(container) || !container.clientWidth || container.dataset.engine === 'failed')
+    return
+  const pele = peleDiagrams.get(container)
+  if (pele)
+    return pele.refresh()
+
+  const darkMode = !neutral && isDarkMode()
+  const selector = neutral
+    ? 'pre.mermaid-neutral'
+    : darkMode ? 'pre.mermaid-dark' : 'pre.mermaid'
+  const el = container.querySelector<HTMLElement>(selector)
+  if (!neutral)
+    container.querySelector('[data-fallback]')?.removeAttribute('data-fallback')
+  if (!el || el.hasAttribute('data-processed') || !el.textContent?.trim() || (!neutral && !isNodeVisuallyActive(el)))
     return
 
-  const darkMode = isDarkMode()
-  const el = container.querySelector(darkMode ? 'pre.mermaid-dark' : 'pre.mermaid')
-  if (!el)
-    return
-  if (el.hasAttribute('data-processed') || el.querySelector('svg'))
-    return
-  if (!isNodeVisuallyActive(el))
-    return
-
-  await renderMermaidElement(el, {
-    theme: getTheme(),
-    darkMode,
-  })
-}
-
-/**
- * Neutral theme is not part of live light/dark switching UI.
- * Render it one by one in idle time for print / fallback scenarios so it
- * never blocks active-layer renders triggered by scrolling or theme switches.
- */
-function scheduleNeutralRender(): void {
-  if (window.matchMedia('only screen and (max-width: 960px)').matches)
-    return
-
-  const neutralNodes = Array.from(document.querySelectorAll<Element>('pre.mermaid-neutral'))
-    .filter(el => !el.hasAttribute('data-processed') && isRenderContextActive(el))
-  let index = 0
-
-  const renderNext = (): void => {
-    while (index < neutralNodes.length) {
-      const el = neutralNodes[index++]
-      if (el.hasAttribute('data-processed'))
+  const diagrams = window.config.diagrams
+  const engines = diagrams?.pele && !container.dataset.engine
+    ? diagrams.engines
+    : ['mermaid']
+  for (const engine of engines) {
+    try {
+      if (engine === 'pele' && diagrams?.pele) {
+        const instance = await renderPele(container, el.textContent?.trim() ?? '', diagrams.pele, bindMermaidPanzoom)
+        if (!instance)
+          return
+        peleDiagrams.set(container, instance)
+      }
+      else {
+        await renderMermaidElement(el, {
+          theme: neutral
+            ? 'neutral'
+            : getTheme(),
+          darkMode,
+        })
+      }
+      container.dataset.engine = engine
+      if (engine === 'mermaid' && !neutral && diagrams?.pele && !window.matchMedia('(max-width: 960px)').matches)
+        runWhenIdle(() => void renderDiagram(container, true))
+      return
+    }
+    catch (error) {
+      console.warn(`FixIt ${engine} render failed:`, error)
+      const limited = error instanceof RangeError || (error instanceof Error && 'code' in error && error.code === 'limit')
+      if (!limited && engine !== engines.at(-1))
         continue
-      void renderMermaidElement(el, { theme: 'neutral', darkMode: false })
-        .then(() => runWhenIdle(renderNext))
+      if (engine === 'pele' || !mermaid) {
+        container.dataset.engine = 'failed'
+        container.querySelectorAll('pre').forEach(layer => layer.setAttribute('data-processed', ''))
+      }
+      else if (!neutral) {
+        const previous = container.querySelector(':is(pre.mermaid, pre.mermaid-dark):not([data-error]) > svg')
+        if (previous) {
+          previous.parentElement?.setAttribute('data-fallback', '')
+          return
+        }
+        const errorSvg = mermaidRenderErrorSvg?.(error)
+        if (errorSvg)
+          el.innerHTML = errorSvg
+        el.setAttribute('data-processed', '')
+        el.setAttribute('data-error', '')
+      }
       return
     }
   }
+}
 
+function renderDiagram(container: HTMLElement, neutral = false): Promise<void> {
+  const choosingEngine = window.config.diagrams?.pele && !container.dataset.engine
+  const key = neutral && !choosingEngine
+    ? container.querySelector<HTMLElement>('pre.mermaid-neutral') ?? container
+    : container
+  const previous = pendingRenders.get(key) ?? Promise.resolve()
+  const task = previous.then(() => renderLayer(container, neutral)).finally(() => {
+    if (pendingRenders.get(key) === task)
+      pendingRenders.delete(key)
+  })
+  pendingRenders.set(key, task)
+  return task
+}
+
+function scheduleNeutralRender(root: ParentNode = document): void {
+  if (window.config.diagrams?.pele || window.matchMedia('only screen and (max-width: 960px)').matches)
+    return
+
+  const queue = collectMermaidContainers(root)
+    .filter(container => container.querySelector('pre.mermaid-neutral:not([data-processed])') && isRenderContextActive(container))
+  const renderNext = () => {
+    const container = queue.shift()
+    if (container)
+      void renderDiagram(container, true).then(() => runWhenIdle(renderNext))
+  }
   runWhenIdle(renderNext)
+}
+
+async function printPage(): Promise<void> {
+  if (printing)
+    return
+  printing = true
+  try {
+    await Promise.allSettled(collectMermaidContainers().map(container => renderDiagram(container, true)))
+    await document.fonts.ready
+    window.print()
+  }
+  finally {
+    printing = false
+  }
+}
+
+function bindPrint(): void {
+  document.addEventListener('fixit:request-print', (event) => {
+    event.preventDefault()
+    void printPage()
+  })
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'p' && !event.defaultPrevented && event.cancelable) {
+      event.preventDefault()
+      void printPage()
+    }
+  })
 }
 
 /** Lazy rendering via IntersectionObserver. */
@@ -432,10 +506,7 @@ function bindMermaidIntersectionObserver(): void {
     entries.forEach((entry) => {
       if (!entry.isIntersecting)
         return
-      const container = entry.target
-      if (!container || !isRenderContextActive(container))
-        return
-      void renderActiveLayerInContainer(container)
+      void renderDiagram(entry.target as HTMLElement)
     })
   }, {
     root: null,
@@ -479,7 +550,7 @@ function observeMermaidContainers(root: ParentNode = document, refresh = false):
  * @returns Visible Mermaid SVG, or null.
  */
 function getActiveMermaidSvg(root: Element | null): SVGElement | null {
-  const nodes = root?.querySelectorAll('pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral')
+  const nodes = root?.querySelectorAll(screenHosts)
   if (!nodes?.length)
     return null
 
@@ -495,7 +566,7 @@ function getActiveMermaidSvg(root: Element | null): SVGElement | null {
 function bindMermaidPanzoom(svg: SVGElement): void {
   if (!svg.closest('.diagram-view'))
     return
-  if (!svg.closest('pre.mermaid, pre.mermaid-dark'))
+  if (!svg.closest(screenHosts))
     return
 
   if (!panzoomInstances)
@@ -519,7 +590,7 @@ function bindMermaidPanzoom(svg: SVGElement): void {
   if (group?.transform)
     applyPanzoomTransform(panzoom, group.transform)
 
-  const host = svg.closest<HTMLElement>('pre.mermaid, pre.mermaid-dark')
+  const host = svg.closest<HTMLElement>(screenHosts)
   if (!host)
     return
   if (panzoomWheelHosts.has(host))
@@ -714,7 +785,9 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
     if (!svg)
       return
 
-    const clonedSvg = svg.cloneNode(true)
+    const clonedSvg = svg instanceof SVGSVGElement && svg.classList.contains('pele')
+      ? exportPeleSvg(svg)
+      : svg.cloneNode(true)
     if (!(clonedSvg instanceof SVGElement))
       return
 
@@ -763,12 +836,7 @@ function bindTabContainerChanged(): void {
     if (!panel)
       return
     observeMermaidContainers(panel, true)
-    // Also schedule neutral layer render for the newly visible panel
-    const neutralNodes = panel.querySelectorAll<Element>('pre.mermaid-neutral')
-    neutralNodes.forEach((el) => {
-      if (!el.hasAttribute('data-processed'))
-        void renderMermaidElement(el, { theme: 'neutral', darkMode: false })
-    })
+    scheduleNeutralRender(panel)
   }, false)
 }
 
@@ -847,7 +915,8 @@ function initMermaid(): void {
     return
 
   initDiagramControls()
-  preloadMermaidDiagramTypes()
+  if (!window.config.diagrams?.pele)
+    preloadMermaidDiagramTypes()
   observeMermaidContainers()
   scheduleNeutralRender()
 }
@@ -865,6 +934,20 @@ function bindGlobalEventsOnce(): void {
   )
   bindThemeSync()
   bindTabContainerChanged()
+  bindPrint()
+  eventBus.on('fixit:re-encrypt', () => {
+    const content = document.getElementById('content')
+    if (!content)
+      return
+    for (const container of collectMermaidContainers(content)) {
+      mermaidContainerObserver?.unobserve(container)
+      container.removeAttribute('data-mermaid-observed')
+      peleDiagrams.get(container)?.destroy()
+      const group = mermaidPanzoomGroups?.get(container)
+      group?.svgs.forEach(svg => panzoomInstances?.get(svg)?.destroy())
+      mermaidPanzoomGroups?.delete(container)
+    }
+  })
 
   initMermaid()
   eventBus.on('fixit:content-decrypted', initMermaid)
@@ -879,20 +962,13 @@ export function initMermaidRuntime(runtime: MermaidRuntime): void {
   mermaidRenderErrorSvg = runtime.renderErrorSvg ?? null
   config = runtime.config
 
-  // Static import runs before DOMContentLoaded; disable startOnLoad before v13 schedules its load render.
   mermaid.initialize({ startOnLoad: false })
   window.mermaid = mermaid
-
-  // Wait until main modules finish initializing on DOMContentLoaded.
-  if (document.readyState === 'complete') {
+  if (document.readyState === 'complete')
     bindGlobalEventsOnce()
-  }
-  else {
-    document.addEventListener('DOMContentLoaded', () => {
-      window.setTimeout(bindGlobalEventsOnce, 0)
-    }, { once: true })
-  }
 }
+
+document.addEventListener('DOMContentLoaded', bindGlobalEventsOnce, { once: true })
 
 /**
  * Unwraps ESM default export shape used by third-party CDN modules.

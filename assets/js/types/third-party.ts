@@ -1,3 +1,15 @@
+export interface PeleConfig {
+  cdn: string
+  autoDirection?: boolean
+  fontFamily?: string
+}
+
+export interface DiagramsConfig {
+  engines: ('mermaid' | 'pele')[]
+  pele?: PeleConfig
+  mermaidBootstrap?: string
+}
+
 export interface MermaidConfig {
   wrapper?: boolean
   cdn?: string
@@ -56,6 +68,7 @@ export interface PanzoomTransform {
 }
 
 export interface PanzoomInstance {
+  destroy: () => void
   getPan: () => { x: number, y: number }
   getScale: () => number
   pan: (x: number, y: number, options?: { animate?: boolean, force?: boolean }) => void

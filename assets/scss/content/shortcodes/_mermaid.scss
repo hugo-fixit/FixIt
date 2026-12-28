@@ -104,6 +104,16 @@ pre.mermaid-dark {
   }
 }
 
+.diagram-container:has(> pre[data-fallback]) {
+  > pre[data-fallback] {
+    @include mermaid-visible-layer;
+  }
+
+  > pre:not([data-fallback]) {
+    @include mermaid-hidden-layer;
+  }
+}
+
 @include media('print') {
   .diagram-tabs {
     border: none !important;
@@ -113,11 +123,25 @@ pre.mermaid-dark {
       display: none !important;
     }
   }
-  pre.mermaid,
-  pre.mermaid-dark {
-    display: none;
-  }
-  pre.mermaid-neutral {
-    @include mermaid-visible-layer;
+
+  .diagram-container {
+    > pre > svg {
+      transform: none !important;
+      transition: none !important;
+    }
+
+    &:has(> pre.mermaid-neutral[data-processed]),
+    &:not(:has(> :is(pre.mermaid, pre.mermaid-dark):not([data-error]) > svg)) {
+      pre.mermaid,
+      pre.mermaid-dark {
+        display: none;
+      }
+
+      > pre.mermaid-neutral {
+        @include mermaid-visible-layer;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    }
   }
 }
