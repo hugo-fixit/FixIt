@@ -154,17 +154,10 @@
   {{- $mermaid := dict "Page" . "Key" "mermaid" "ToCamel" true | partial "function/param.html" -}}
   {{- $mermaidModule := dict "Resource" (resources.Get "js/lib/mermaid.ts") "Build" (dict "format" "esm") "Fingerprint" $fingerprint | partial "function/js-build.html" -}}
   {{- .Store.Set "mermaidModule" $mermaidModule -}}
-  {{- $sources := slice ($mermaid.cdn | default "https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs") -}}
-  {{- with $mermaid.zenuml -}}
-    {{- $sources = $sources | append . -}}
-  {{- end -}}
-  {{- range $mermaid.layoutLoaders -}}
-    {{- $sources = $sources | append . -}}
-  {{- end -}}
+  {{- $cdnURL := $mermaid.cdn | default "https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-max@13/dist/mermaid-max.esm.min.mjs" -}}
+  {{- .Store.Set "mermaidCDN" $cdnURL -}}
   <link rel="modulepreload" href="{{ $mermaidModule.RelPermalink }}">
-  {{- range $sources }}
-  <link rel="modulepreload" href="{{ . }}"{{ if (urls.Parse .).Host }} crossorigin="anonymous"{{ end }}>
-  {{- end }}
+  <link rel="modulepreload" href="{{ $cdnURL }}"{{ if (urls.Parse $cdnURL).Host }} crossorigin="anonymous"{{ end }}>
 {{- end -}}
 
 {{- /* ========== SEO: Structured Data (Schema.org) ========== */ -}}

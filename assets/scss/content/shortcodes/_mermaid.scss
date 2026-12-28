@@ -37,19 +37,19 @@
   pointer-events: auto;
 }
 
-:is(.mermaid, .mermaid-dark) {
+:is(pre.mermaid, pre.mermaid-dark) {
   // loading indicator
   &:not([data-processed])::before {
     @include loading;
   }
 }
 
-:is(.mermaid, .mermaid-dark, .mermaid-neutral) {
+:is(pre.mermaid, pre.mermaid-dark, pre.mermaid-neutral) {
   @include mermaid-base;
 }
 
 .diagram-tabs {
-  :is(.mermaid, .mermaid-dark)[data-processed] svg {
+  :is(pre.mermaid, pre.mermaid-dark)[data-processed] svg {
     will-change: transform;
   }
 
@@ -82,23 +82,23 @@
       height: 100%;
     }
 
-    :is(.mermaid, .mermaid-dark)[data-processed] {
+    :is(pre.mermaid, pre.mermaid-dark)[data-processed] {
       height: 100%;
     }
   }
 }
 
-:is(.mermaid-dark, .mermaid-neutral) {
+:is(pre.mermaid-dark, pre.mermaid-neutral) {
   @include mermaid-hidden-layer;
 }
 
-.mermaid {
+pre.mermaid {
   @include dark-mode {
     @include mermaid-hidden-layer;
   }
 }
 
-.mermaid-dark {
+pre.mermaid-dark {
   @include dark-mode {
     @include mermaid-visible-layer;
   }
@@ -113,11 +113,11 @@
       display: none !important;
     }
   }
-  .mermaid,
-  .mermaid-dark {
+  pre.mermaid,
+  pre.mermaid-dark {
     display: none;
   }
-  .mermaid-neutral {
+  pre.mermaid-neutral {
     @include mermaid-visible-layer;
   }
 }
