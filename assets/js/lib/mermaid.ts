@@ -719,6 +719,7 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
       return
 
     // Remove pan/zoom inline styles while preserving Mermaid theme CSS variables.
+    // @unocss-skip-start
     const panzoomProps = [
       'transform',
       'transform-origin',
@@ -727,6 +728,7 @@ async function initSingleDiagramTabs(tabs: HTMLElement): Promise<void> {
       'user-select',
       'touch-action',
     ]
+    // @unocss-skip-end
     for (const prop of panzoomProps)
       clonedSvg.style.removeProperty(prop)
     const xml = new XMLSerializer().serializeToString(clonedSvg)
