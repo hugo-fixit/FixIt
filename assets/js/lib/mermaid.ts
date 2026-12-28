@@ -133,14 +133,26 @@ function applyPanzoomTransform(instance: PanzoomInstance | null | undefined, tra
 /**
  * Schedule low-priority work without blocking critical rendering.
  * @param task Deferred task callback.
- * @param timeout Timeout in milliseconds when browser supports requestIdleCallback.
  */
-function runWhenIdle(task: () => void, timeout = 0): void {
+function runWhenIdle(task: () => void): void {
   if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(task, { timeout })
+    window.requestIdleCallback(task, { timeout: 1000 })
     return
   }
   window.setTimeout(task, 80)
+}
+
+/**
+ * Checks whether an element is laid out and visible.
+ * @param el Candidate element.
+ * @returns Whether element has a visible box.
+ */
+function isVisible(el: Element): boolean {
+  const style = getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden')
+    return false
+  const rect = el.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0
 }
 
 /**
@@ -149,15 +161,7 @@ function runWhenIdle(task: () => void, timeout = 0): void {
  * @returns Whether node is currently visible and renderable.
  */
 function isNodeVisuallyActive(node: Element): boolean {
-  if (!isRenderContextActive(node))
-    return false
-
-  const nodeStyle = getComputedStyle(node)
-  if (nodeStyle.display === 'none' || nodeStyle.visibility === 'hidden')
-    return false
-
-  const rect = node.getBoundingClientRect()
-  return rect.width > 0 && rect.height > 0
+  return isRenderContextActive(node) && isVisible(node)
 }
 
 /**
@@ -285,18 +289,14 @@ async function renderMermaidElement(el: Element | null, options: RenderOptions):
         }
       }
 
-      const svgEl = el.querySelector<SVGElement>('svg')
-      if (svgEl && !svgEl.id)
-        svgEl.id = id
-
       el.removeAttribute('data-processing')
       el.setAttribute('data-processed', '')
 
-      const svgId = svgEl?.id ?? id
-      if (svgId) {
-        const renderedSvg = document.getElementById(svgId)
-        if (renderedSvg instanceof SVGElement)
-          bindMermaidPanzoom(renderedSvg)
+      const svgEl = el.querySelector<SVGElement>('svg')
+      if (svgEl) {
+        if (!svgEl.id)
+          svgEl.id = id
+        bindMermaidPanzoom(svgEl)
       }
     }
     catch (error) {
@@ -347,21 +347,29 @@ async function renderActiveLayerInContainer(container: Element | null): Promise<
 
 /**
  * Neutral theme is not part of live light/dark switching UI.
- * Render it in idle time for print / fallback scenarios.
+ * Render it one by one in idle time for print / fallback scenarios so it
+ * never blocks active-layer renders triggered by scrolling or theme switches.
  */
 function scheduleNeutralRender(): void {
   if (window.matchMedia('only screen and (max-width: 960px)').matches)
     return
 
-  runWhenIdle(() => {
-    const neutralNodes = Array.from(document.querySelectorAll<Element>('.mermaid-neutral'))
-      .filter(el => !el.hasAttribute('data-processed'))
-      .filter(isRenderContextActive)
+  const neutralNodes = Array.from(document.querySelectorAll<Element>('.mermaid-neutral'))
+    .filter(el => !el.hasAttribute('data-processed') && isRenderContextActive(el))
+  let index = 0
 
-    neutralNodes.forEach((el) => {
+  const renderNext = (): void => {
+    while (index < neutralNodes.length) {
+      const el = neutralNodes[index++]
+      if (el.hasAttribute('data-processed'))
+        continue
       void renderMermaidElement(el, { theme: 'neutral', darkMode: false })
-    })
-  })
+        .then(() => runWhenIdle(renderNext))
+      return
+    }
+  }
+
+  runWhenIdle(renderNext)
 }
 
 /** Lazy rendering via IntersectionObserver. */
@@ -424,13 +432,7 @@ function getActiveMermaidSvg(root: Element | null): SVGElement | null {
   if (!nodes?.length)
     return null
 
-  const visible = Array.from(nodes).find((el) => {
-    const style = getComputedStyle(el)
-    if (style.display === 'none' || style.visibility === 'hidden')
-      return false
-    const rect = el.getBoundingClientRect()
-    return rect.width > 0 && rect.height > 0
-  })
+  const visible = Array.from(nodes).find(isVisible)
 
   return visible?.querySelector<SVGElement>('svg') ?? null
 }
@@ -708,22 +710,6 @@ function bindTabContainerChanged(): void {
 
 /** Binds theme switch sync for pan/zoom transforms across Mermaid layers. */
 function bindThemeSync(): void {
-  const getActivePanzoomSvg = (container: Element): SVGElement | null => {
-    const nodes = container.querySelectorAll('.mermaid, .mermaid-dark')
-    if (!nodes.length)
-      return null
-
-    const visible = Array.from(nodes).find((el) => {
-      const style = getComputedStyle(el)
-      if (style.display === 'none' || style.visibility === 'hidden')
-        return false
-      const rect = el.getBoundingClientRect()
-      return rect.width > 0 && rect.height > 0
-    })
-
-    return visible?.querySelector<SVGElement>('svg') ?? null
-  }
-
   const safeGetTransformFromSvg = (svg: SVGElement | null): PanzoomTransform | null => {
     const instance = svg
       ? panzoomInstances?.get(svg)
@@ -749,7 +735,7 @@ function bindThemeSync(): void {
       return
 
     document.querySelectorAll('.diagram-view .diagram-container').forEach((container) => {
-      const currentActive = getActivePanzoomSvg(container)
+      const currentActive = getActiveMermaidSvg(container)
       // Read transform from the layer that was visible before theme flip.
       const fallbackSource = nowDark
         ? container.querySelector<SVGElement>('.mermaid svg')
@@ -889,34 +875,29 @@ export async function bootstrapMermaid(): Promise<void> {
   const layoutLoaderSources = config.layoutLoaders || []
 
   try {
-    // Mermaid core module is required; optional modules degrade gracefully.
-    const mermaidMod = await import(mermaidSource)
-    const mermaid = unwrapModule<MermaidRuntimeModule>(mermaidMod)
-
-    let zenuml: unknown
-    if (zenumlSource) {
-      try {
-        const zenumlMod = await import(zenumlSource)
-        zenuml = unwrapModule(zenumlMod)
-      }
-      catch (error) {
-        console.warn('FixIt Mermaid zenuml load failed:', error)
-      }
-    }
-
-    const loaded = await Promise.all(layoutLoaderSources.map(async (source) => {
-      try {
-        const loaderMod = await import(source)
-        return unwrapModule(loaderMod)
-      }
-      catch (error) {
-        console.warn('FixIt Mermaid layout loader load failed:', source, error)
-        return null
-      }
-    }))
+    // Load Mermaid core and optional modules in parallel; optional modules degrade gracefully.
+    const [mermaidMod, zenuml, loaded] = await Promise.all([
+      import(mermaidSource),
+      zenumlSource
+        ? import(zenumlSource).then(unwrapModule<unknown>).catch((error) => {
+            console.warn('FixIt Mermaid zenuml load failed:', error)
+            return undefined
+          })
+        : undefined,
+      Promise.all(layoutLoaderSources.map(async (source) => {
+        try {
+          const loaderMod = await import(source)
+          return unwrapModule(loaderMod)
+        }
+        catch (error) {
+          console.warn('FixIt Mermaid layout loader load failed:', source, error)
+          return null
+        }
+      })),
+    ])
 
     const runtime: MermaidRuntime = {
-      mermaid,
+      mermaid: unwrapModule<MermaidRuntimeModule>(mermaidMod),
       config,
       zenuml,
       // Keep only successfully loaded optional loaders.

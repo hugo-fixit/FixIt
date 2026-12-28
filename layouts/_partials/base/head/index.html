@@ -148,6 +148,25 @@
 {{- /* Integrity must match the script tag from plugin/script.html, else this preload is discarded */ -}}
 <link rel="preload" href="{{ $mainResource.RelPermalink }}" as="script"{{ with $mainResource.Data.Integrity }} integrity="{{ . }}"{{ end }}>
 
+{{- /* Preload Mermaid module graph to avoid serial discovery of bootstrap, module and CDN chunks */ -}}
+{{- $isArchivesOrOffline := (eq .Kind "home") | and (in .RelPermalink "archives") | or (in .RelPermalink "offline") -}}
+{{- if .Store.Get "hasMermaid" | and (not $isArchivesOrOffline) -}}
+  {{- $mermaid := dict "Page" . "Key" "mermaid" "ToCamel" true | partial "function/param.html" -}}
+  {{- $mermaidModule := dict "Resource" (resources.Get "js/lib/mermaid.ts") "Build" (dict "format" "esm") "Fingerprint" $fingerprint | partial "function/js-build.html" -}}
+  {{- .Store.Set "mermaidModule" $mermaidModule -}}
+  {{- $sources := slice ($mermaid.cdn | default "https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.esm.min.mjs") -}}
+  {{- with $mermaid.zenuml -}}
+    {{- $sources = $sources | append . -}}
+  {{- end -}}
+  {{- range $mermaid.layoutLoaders -}}
+    {{- $sources = $sources | append . -}}
+  {{- end -}}
+  <link rel="modulepreload" href="{{ $mermaidModule.RelPermalink }}">
+  {{- range $sources }}
+  <link rel="modulepreload" href="{{ . }}"{{ if (urls.Parse .).Host }} crossorigin="anonymous"{{ end }}>
+  {{- end }}
+{{- end -}}
+
 {{- /* ========== SEO: Structured Data (Schema.org) ========== */ -}}
 {{- /* Search Engine Verification */ -}}
 {{- with .Site.Params.verification.google -}}
