@@ -9,6 +9,6 @@
   },
   "devDependencies": {
     "@hugo-fixit/shared": "workspace:*",
-    "ora": "^9.4.1"
+    "ora": "^10.0.0"
   }
 }
