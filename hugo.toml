@@ -898,7 +898,7 @@ load = [ "ui/safe" ]
 # Example:
 # ```toml
 # [params.math.mathjax.loader.paths]
-# custom = "https://fastly.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build/"
+# custom = "https://fastly.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build"
 # ```
 [params.math.mathjax.loader.paths]
 

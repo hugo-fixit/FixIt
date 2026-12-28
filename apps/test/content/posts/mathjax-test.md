@@ -15,7 +15,7 @@ math:
     loader:
       load: ["ui/safe", "[tex]/physics", "[custom]/xypic.js"]
       paths:
-        custom: "https://cdn.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build/"
+        custom: "https://fastly.jsdelivr.net/gh/sonoisa/XyJax-v3@3.0.1/build"
     packages:
       "[+]": ["physics", "xypic"]
     tex:
