@@ -51,8 +51,8 @@ libFiles:
   metingJS: meting@2.0.2/dist/Meting.min.js
   # object-fit-images@3.2.4 https://github.com/fregante/object-fit-images
   objectFitImagesJS: object-fit-images@3.2.4/dist/ofi.min.js
-  # pace-js@1.2.4 https://github.com/CodeByZach/pace
-  paceJS: pace-js@1.2.4
+  # pace-js@1.3.1 https://github.com/CodeByZach/pace
+  paceJS: pace-js@1.3.1
   # pangu@10.4.1 https://github.com/vinta/pangu.js
   panguJS: pangu@10.4.1/dist/browser/pangu.umd.js
   # @panzoom/panzoom@4.6.2 https://github.com/timmywil/panzoom
