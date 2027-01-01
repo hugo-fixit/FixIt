@@ -149,7 +149,7 @@ libraries:
         - from: dist/ofi.min.js
           to: object-fit-images/ofi.min.js
   - npm: pace-js
-    version: 1.2.4
+    version: 1.3.1
     local:
       items:
         - from: pace.min.js
