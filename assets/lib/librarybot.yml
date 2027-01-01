@@ -129,7 +129,7 @@ libraries:
           baseDir: static/lib
           clean: true
   - npm: mapbox-gl
-    version: 3.32.0
+    version: 3.37.1
     local:
       items:
         - from: dist/mapbox-gl.css
