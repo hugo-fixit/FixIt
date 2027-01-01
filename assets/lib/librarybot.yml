@@ -94,7 +94,7 @@ libraries:
         - from: dist/json-viewer-element.umd.js
           to: json-viewer-element/json-viewer-element.umd.js
   - npm: katex
-    version: 0.18.10
+    version: 0.19.7
     local:
       items:
         - from: dist/contrib/copy-tex.min.js
