@@ -1,7 +1,7 @@
 (function(global, factory) {
 	typeof exports === "object" && typeof module !== "undefined" ? module.exports = factory() : typeof define === "function" && define.amd ? define([], factory) : (global = typeof globalThis !== "undefined" ? globalThis : global || self, global.pangu = factory());
 })(this, function() {
-	//#region src/shared/index.ts
+	// src/shared/index.ts
 	var CJK_RADICALS_SUPPLEMENT = "⺀-⻿";
 	var KANGXI_RADICALS = "⼀-⿟";
 	var HIRAGANA = "぀-ゟ";
@@ -20,7 +20,6 @@
 	var CJK = `${CJK_RADICALS_SUPPLEMENT}${KANGXI_RADICALS}${HIRAGANA}${KATAKANA_NO_MIDDLE_DOT}${BOPOMOFO}${ENCLOSED_CJK_LETTERS_AND_MONTHS}${CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A}${CJK_UNIFIED_IDEOGRAPHS}${CJK_COMPATIBILITY_IDEOGRAPHS}`;
 	var AN = "A-Za-z0-9";
 	var A = "A-Za-z";
-	var UPPER_AN = "A-Z0-9";
 	var OPERATORS = "\\*=&\\-";
 	var GRADE_OPERATORS = "\\+\\-\\*";
 	var QUOTES = "`\"״";
@@ -43,7 +42,9 @@
 	var CJK_PERIOD = new RegExp(`([${CJK}])(\\.)(?![${AN}\\./])(?=[${CJK}${AN}])`, "g");
 	var AN_PERIOD_CJK = new RegExp(`([${AN}])(\\.)([${CJK}])`, "g");
 	var AN_COLON_CJK = new RegExp(`([${AN}])(:)([${CJK}])`, "g");
-	var FIX_CJK_COLON_ANS = new RegExp(`([${CJK}])\\:([${UPPER_AN}\\(\\)])`, "g");
+	var EMOTICON = `:-?\\)|:-?\\((?![^()\\n]*\\))|:[DPp](?![${AN}])`;
+	var CJK_EMOTICON = new RegExp(`([${CJK}])(${EMOTICON})`, "g");
+	var EMOTICON_CJK = new RegExp(`(${EMOTICON})([${CJK}])`, "g");
 	var DOTS_CJK = new RegExp(`([\\.]{2,}|\u2026)([${CJK}])`, "g");
 	var CJK_QUOTE = new RegExp(`([${CJK}])([${QUOTES}])`, "g");
 	var QUOTE_CJK = new RegExp(`([${QUOTES}])([${CJK}])`, "g");
@@ -173,7 +174,7 @@
 		}
 	};
 	var Pangu = class {
-		version = "10.4.1";
+		version = "11.0.0";
 		spaceText(text) {
 			if (typeof text !== "string") {
 				console.warn(`[pangu] spaceText(text) only accepts string but got ${typeof text}`);
@@ -204,14 +205,16 @@
 						const tagName = bareTag[1].toLowerCase();
 						if (!VOID_HTML_TAGS.has(tagName) && !closedTagNames.has(tagName)) return mentionedTagManager.store(match);
 					}
-					const processedTag = match.replace(/(\w+)="([^"]*)"/g, (_attrMatch, attrName, attrValue) => {
-						return `${attrName}="${this.spaceText(attrValue)}"`;
+					const processedTag = match.replace(/(\w+)=(["'])([\s\S]*?)\2/g, (_attrMatch, attrName, quote, attrValue) => {
+						return `${attrName}=${quote}${this.spaceText(attrValue)}${quote}`;
 					});
 					return htmlTagManager.store(processedTag);
 				});
 			}
 			newText = newText.replace(MIDDLE_DOT, "・");
 			newText = newText.replace(DOTS_CJK, "$1 $2");
+			newText = newText.replace(CJK_EMOTICON, "$1 $2");
+			newText = newText.replace(EMOTICON_CJK, "$1 $2");
 			newText = newText.replace(CJK_PUNCTUATION, "$1$2 ");
 			newText = newText.replace(PUNCTUATION_CJK, "$1 ");
 			newText = newText.replace(CJK_TILDE, "$1$2 ");
@@ -219,7 +222,6 @@
 			newText = newText.replace(CJK_PERIOD, "$1$2 ");
 			newText = newText.replace(AN_PERIOD_CJK, "$1$2 $3");
 			newText = newText.replace(AN_COLON_CJK, "$1$2 $3");
-			newText = newText.replace(FIX_CJK_COLON_ANS, "$1：$2");
 			newText = newText.replace(CJK_QUOTE, "$1 $2");
 			newText = newText.replace(QUOTE_CJK, "$1 $2");
 			newText = newText.replace(FIX_QUOTE_ANY_QUOTE, "$1$2$3");
@@ -317,14 +319,14 @@
 		}
 	};
 	var pangu$1 = new Pangu();
-	//#endregion
-	//#region src/browser/dom/boundary-spacing.ts
+	// src/browser/dom/boundary-spacing.ts
 	var QUOTE = /["\u201c\u201d]/;
 	function decideBoundarySpacing(boundarySpacingContext) {
 		if (boundarySpacingContext.currentEndsWithSpace || boundarySpacingContext.nextStartsWithSpace || boundarySpacingContext.whitespaceBetween || boundarySpacingContext.spaceLikeBetween) return "none";
 		if (boundarySpacingContext.contentBetween) return "none";
 		if (!needsBoundarySpace(boundarySpacingContext.currentTail, boundarySpacingContext.nextFirst)) return "none";
 		if (boundarySpacingContext.blockEdgeBetween) return "none";
+		if (boundarySpacingContext.codeElementMarginBetween()) return "none";
 		if (!boundarySpacingContext.nextBoundaryIsSpaceSensitive) {
 			if (boundarySpacingContext.nextBoundaryIsIgnored || boundarySpacingContext.precedingNodeHidden()) return "none";
 			return "prepend-next";
@@ -375,30 +377,42 @@
 	function isStandaloneQuote(text) {
 		return text.length === 1 && QUOTE.test(text);
 	}
-	//#endregion
-	//#region src/browser/dom/dom-walker.ts
+	// src/browser/dom/dom-walker.ts
 	var DomWalker = class {
 		static ignoredClass = "no-pangu-spacing";
-		static ignoredTags = /^(code|pre|script|style|textarea|iframe|input)$/i;
+		static ignoredTags = /^(code|kbd|pre|samp|tt|script|style|textarea|iframe|input)$/i;
 		static blockTags = /^(div|p|h1|h2|h3|h4|h5|h6)$/i;
 		static spaceLikeTags = /^(br|hr|i|img|pangu)$/i;
-		static spaceSensitiveTags = /^(a|del|i|pre|s|strike|u)$/i;
-		static collectTextNodes(root, reverse = false) {
+		static spaceSensitiveTags = /^(a|code|del|i|kbd|pre|s|samp|strike|tt|u)$/i;
+		static codeTags = /^(code|kbd|samp|tt)$/i;
+		static collectContentNodes(root, reverse = false) {
 			const nodes = [];
 			if (!root || root instanceof DocumentFragment) return nodes;
-			const walker = this.createTextWalker(root);
-			while (walker.nextNode()) nodes.push(walker.currentNode);
+			if (root instanceof Element && this.isCodeElement(root)) return [root];
+			if (this.isIgnoredNode(root)) return nodes;
+			const walker = this.createContentWalker(root, false);
+			while (walker.nextNode()) {
+				const { currentNode } = walker;
+				if (currentNode instanceof Text) nodes.push(currentNode);
+				else if (currentNode instanceof Element) {
+					nodes.push(currentNode);
+					let lastDescendant = currentNode;
+					while (lastDescendant.lastChild) lastDescendant = lastDescendant.lastChild;
+					walker.currentNode = lastDescendant;
+				}
+			}
 			return reverse ? nodes.reverse() : nodes;
 		}
-		static findAdjacentTextNode(textNode, direction) {
-			let root = textNode;
+		static findAdjacentContentNode(contentNode, direction) {
+			let root = contentNode;
 			while (root.parentNode && root !== document.body && !this.blockTags.test(root.nodeName)) root = root.parentNode;
-			const walker = this.createTextWalker(root);
-			walker.currentNode = textNode;
-			return direction === "previous" ? walker.previousNode() : walker.nextNode();
+			const walker = this.createContentWalker(root, true);
+			walker.currentNode = contentNode;
+			const adjacentNode = direction === "previous" ? walker.previousNode() : walker.nextNode();
+			return adjacentNode instanceof Text || adjacentNode instanceof Element ? adjacentNode : null;
 		}
-		static findBoundaryNode(textNode, edge) {
-			let node = textNode;
+		static findBoundaryNode(contentNode, edge) {
+			let node = contentNode;
 			while (node.parentNode && !this.spaceSensitiveTags.test(node.nodeName) && (edge === "first" ? this.isFirstTextChild(node.parentNode, node) : this.isLastTextChild(node.parentNode, node))) node = node.parentNode;
 			return node;
 		}
@@ -415,11 +429,18 @@
 			}
 			return false;
 		}
-		static createTextWalker(root) {
-			return document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (node) => {
+		static createContentWalker(root, shouldCheckAncestors) {
+			return document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (node) => {
+				if (node instanceof Element) {
+					if (!this.isIgnoredElement(node)) return NodeFilter.FILTER_SKIP;
+					return this.isCodeElement(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+				}
 				if (!node.nodeValue || !/\S/.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
-				return this.isIgnoredNode(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+				return shouldCheckAncestors && this.isIgnoredNode(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
 			} });
+		}
+		static isCodeElement(element) {
+			return this.codeTags.test(element.nodeName) && /\S/.test(element.textContent) && !(element.parentNode && this.isIgnoredNode(element.parentNode));
 		}
 		static isIgnoredNode(node) {
 			let currentNode = node;
@@ -436,8 +457,7 @@
 			return node instanceof HTMLElement && (node.isContentEditable || node.getAttribute("g_editable") === "true");
 		}
 	};
-	//#endregion
-	//#region src/browser/dom/visibility-detector.ts
+	// src/browser/dom/visibility-detector.ts
 	var VisibilityDetector = class {
 		cache = /* @__PURE__ */ new WeakMap();
 		clearCache() {
@@ -492,8 +512,7 @@
 			return hidden;
 		}
 	};
-	//#endregion
-	//#region src/browser/scheduling/task-scheduler.ts
+	// src/browser/scheduling/task-scheduler.ts
 	var TaskQueue = class {
 		queue = [];
 		isProcessing = false;
@@ -537,8 +556,7 @@
 			return this.taskQueue;
 		}
 	};
-	//#endregion
-	//#region src/browser/scheduling/timing.ts
+	// src/browser/scheduling/timing.ts
 	function once(func) {
 		let executed = false;
 		return function(...args) {
@@ -547,7 +565,7 @@
 			return func(...args);
 		};
 	}
-	function debounce(func, delay, mustRunDelay = Infinity) {
+	function debounce(func, delay, mustRunDelay = 1e400) {
 		let timer = null;
 		let startTime = null;
 		return function(...args) {
@@ -578,12 +596,12 @@
 			setTimeout(onLoaded, delayMs + 5e3);
 		}
 	}
-	//#endregion
-	//#region src/browser/index.ts
+	// src/browser/index.ts
 	var BrowserPangu = class BrowserPangu extends Pangu {
 		static trailingWhitespace = /\s$/;
 		static leadingWhitespace = /^\s/;
-		static maxSyncTextNodes = 256;
+		static codeElementJunctionText = "A";
+		static maxSyncContentNodes = 256;
 		autoSpacePageObserver = null;
 		lastWrittenData = /* @__PURE__ */ new WeakMap();
 		lateFixedTextNodes = /* @__PURE__ */ new WeakSet();
@@ -604,8 +622,8 @@
 			this.spaceNode(document.body);
 		}
 		spaceNode(node) {
-			const textNodes = DomWalker.collectTextNodes(node, true);
-			this.schedule(() => this.spaceTextNodes(textNodes));
+			const contentNodes = DomWalker.collectContentNodes(node, true);
+			this.schedule(() => this.spaceContentNodes(contentNodes));
 		}
 		stopAutoSpacePage() {
 			if (this.autoSpacePageObserver) {
@@ -628,71 +646,74 @@
 			const display = window.getComputedStyle(node).display;
 			return display === "grid" || display === "inline-grid" || display === "flex" || display === "inline-flex";
 		}
-		spaceTextNodes(textNodes) {
+		spaceContentNodes(contentNodes) {
 			this.visibilityDetector.clearCache();
 			const unsettledTextNodes = [];
-			let nextTextNode = null;
-			for (const currentTextNode of textNodes) {
-				if (currentTextNode instanceof Text) if (this.holdsLateFix(currentTextNode)) {
-					if (this.onTextNodesSettled) unsettledTextNodes.push({
-						node: currentTextNode,
-						unspaced: currentTextNode.data
-					});
-				} else this.applyTextNodeSpacing(currentTextNode, unsettledTextNodes);
-				if (nextTextNode) {
-					if (!(currentTextNode instanceof Text) || !(nextTextNode instanceof Text)) continue;
-					const nextSuperscript = nextTextNode.parentElement?.closest("sup");
-					if (nextSuperscript && !nextSuperscript.contains(currentTextNode)) {
-						nextTextNode = currentTextNode;
+			let nextContentNode = null;
+			for (const currentContentNode of contentNodes) {
+				if (currentContentNode instanceof Text) {
+					if (this.holdsLateFix(currentContentNode)) {
+						if (this.onTextNodesSettled) unsettledTextNodes.push({
+							node: currentContentNode,
+							unspaced: currentContentNode.data
+						});
+					} else this.applyTextNodeSpacing(currentContentNode, unsettledTextNodes);
+				}
+				if (nextContentNode) {
+					const nextSuperscript = nextContentNode.parentElement?.closest("sup");
+					if (nextSuperscript && !nextSuperscript.contains(currentContentNode)) {
+						nextContentNode = currentContentNode;
 						continue;
 					}
-					const currentBoundaryNode = DomWalker.findBoundaryNode(currentTextNode, "last");
-					const nextBoundaryNode = DomWalker.findBoundaryNode(nextTextNode, "first");
-					const { whitespaceBetween, contentBetween, spaceLikeBetween, blockEdgeBetween } = this.scanBetweenTextNodes(currentTextNode, nextTextNode);
-					const currentNode = currentTextNode;
-					const nextNode = nextTextNode;
-					const currentTail = currentTextNode.data.match(/(?<![A-Za-z0-9])[A-Za-z0-9]{3,}[+-]$/)?.[0] ?? currentTextNode.data.slice(-3);
-					const nextFirst = nextTextNode.data.slice(0, 1);
+					const currentBoundaryNode = DomWalker.findBoundaryNode(currentContentNode, "last");
+					const nextBoundaryNode = DomWalker.findBoundaryNode(nextContentNode, "first");
+					const { whitespaceBetween, contentBetween, spaceLikeBetween, blockEdgeBetween } = this.scanBetweenContentNodes(currentContentNode, nextContentNode);
+					const currentNode = currentContentNode;
+					const nextNode = nextContentNode;
+					const currentTail = currentContentNode instanceof Text ? currentContentNode.data.match(/(?<![A-Za-z0-9])[A-Za-z0-9]{3,}[+-]$/)?.[0] ?? currentContentNode.data.slice(-3) : BrowserPangu.codeElementJunctionText;
+					const nextFirst = nextContentNode instanceof Text ? nextContentNode.data.slice(0, 1) : BrowserPangu.codeElementJunctionText;
 					const boundarySpacingDecision = decideBoundarySpacing({
 						currentTail,
 						nextFirst,
-						currentEndsWithSpace: BrowserPangu.trailingWhitespace.test(currentTextNode.data),
-						nextStartsWithSpace: BrowserPangu.leadingWhitespace.test(nextTextNode.data),
+						currentEndsWithSpace: BrowserPangu.trailingWhitespace.test(currentContentNode.textContent),
+						nextStartsWithSpace: BrowserPangu.leadingWhitespace.test(nextContentNode.textContent),
 						whitespaceBetween,
 						contentBetween,
 						spaceLikeBetween,
 						blockEdgeBetween,
-						currentBoundaryIsSpaceSensitive: DomWalker.spaceSensitiveTags.test(currentBoundaryNode.nodeName) || currentTextNode.parentElement?.closest("sup")?.contains(nextTextNode) === false,
+						currentBoundaryIsSpaceSensitive: DomWalker.spaceSensitiveTags.test(currentBoundaryNode.nodeName) || currentContentNode.parentElement?.closest("sup")?.contains(nextContentNode) === false,
 						nextBoundaryIsIgnored: DomWalker.ignoredTags.test(nextBoundaryNode.nodeName),
 						nextBoundaryIsSpaceSensitive: DomWalker.spaceSensitiveTags.test(nextBoundaryNode.nodeName),
 						precedingNodeHidden: () => this.isPrecedingNodeHidden(nextNode),
 						currentNodeHidden: () => this.isNodeHidden(currentNode),
 						nextNodeHidden: () => this.isNodeHidden(nextNode),
-						inGridOrFlexContainer: () => !!nextBoundaryNode.parentNode && this.isGridOrFlexContainer(nextBoundaryNode.parentNode)
+						inGridOrFlexContainer: () => !!nextBoundaryNode.parentNode && this.isGridOrFlexContainer(nextBoundaryNode.parentNode),
+						codeElementMarginBetween: () => this.hasCodeElementMarginBetween(currentNode, nextNode)
 					});
-					if (boundarySpacingDecision !== "none" && !this.holdsLateFix(currentTextNode) && !NAME_SUFFIX_AT_END.test(currentTextNode.data)) {
+					if (boundarySpacingDecision !== "none" && currentContentNode instanceof Text && !this.holdsLateFix(currentContentNode) && !NAME_SUFFIX_AT_END.test(currentContentNode.data)) {
 						const respacedTail = respaceCurrentTail(currentTail, nextFirst);
 						if (respacedTail !== null) {
-							currentTextNode.data = currentTextNode.data.slice(0, currentTextNode.data.length - currentTail.length) + respacedTail;
-							this.lastWrittenData.set(currentTextNode, currentTextNode.data);
+							currentContentNode.data = currentContentNode.data.slice(0, currentContentNode.data.length - currentTail.length) + respacedTail;
+							this.lastWrittenData.set(currentContentNode, currentContentNode.data);
 						}
 					}
 					switch (boundarySpacingDecision) {
 						case "prepend-next":
-							nextTextNode.data = ` ${nextTextNode.data}`;
-							this.lastWrittenData.set(nextTextNode, nextTextNode.data);
+							if (nextContentNode instanceof Text) {
+								nextContentNode.data = ` ${nextContentNode.data}`;
+								this.lastWrittenData.set(nextContentNode, nextContentNode.data);
+							}
 							break;
 						case "append-current":
-							currentTextNode.data = `${currentTextNode.data} `;
-							this.lastWrittenData.set(currentTextNode, currentTextNode.data);
+							if (currentContentNode instanceof Text) {
+								currentContentNode.data = `${currentContentNode.data} `;
+								this.lastWrittenData.set(currentContentNode, currentContentNode.data);
+							}
 							break;
-						case "insert-element":
-							this.insertPanguElement(nextBoundaryNode);
-							break;
-						case "none": break;
+						case "insert-element": this.insertPanguElement(nextBoundaryNode);
 					}
 				}
-				nextTextNode = currentTextNode;
+				nextContentNode = currentContentNode;
 			}
 			this.emitTextNodesSettled(unsettledTextNodes);
 		}
@@ -738,22 +759,22 @@
 				}
 			}
 		}
-		spaceNodeSync(node, maxTextNodes) {
-			const textNodes = DomWalker.collectTextNodes(node);
-			if (textNodes.length > maxTextNodes) return false;
-			this.spaceTextNodes(this.withNeighborTextNodes(textNodes).reverse());
+		spaceNodeSync(node, maxContentNodes) {
+			const contentNodes = DomWalker.collectContentNodes(node);
+			if (contentNodes.length > maxContentNodes) return false;
+			this.spaceContentNodes(this.withNeighborContentNodes(contentNodes).reverse());
 			return true;
 		}
-		withNeighborTextNodes(textNodes) {
-			const firstTextNode = textNodes[0];
-			const lastTextNode = textNodes.at(-1);
-			if (!firstTextNode || !lastTextNode) return textNodes;
-			const previousTextNode = DomWalker.findAdjacentTextNode(firstTextNode, "previous");
-			const nextTextNode = DomWalker.findAdjacentTextNode(lastTextNode, "next");
+		withNeighborContentNodes(contentNodes) {
+			const firstContentNode = contentNodes[0];
+			const lastContentNode = contentNodes.at(-1);
+			if (!firstContentNode || !lastContentNode) return contentNodes;
+			const previousContentNode = DomWalker.findAdjacentContentNode(firstContentNode, "previous");
+			const nextContentNode = DomWalker.findAdjacentContentNode(lastContentNode, "next");
 			return [
-				...previousTextNode ? [previousTextNode] : [],
-				...textNodes,
-				...nextTextNode ? [nextTextNode] : []
+				...previousContentNode ? [previousContentNode] : [],
+				...contentNodes,
+				...nextContentNode ? [nextContentNode] : []
 			];
 		}
 		hasSpacedTextInSubtree(node) {
@@ -775,7 +796,7 @@
 			if (previousNode?.nodeType === Node.ELEMENT_NODE && previousNode.textContent) return previousNode.textContent.slice(-1);
 			return null;
 		}
-		scanBetweenTextNodes(currentTextNode, nextTextNode) {
+		scanBetweenContentNodes(currentContentNode, nextContentNode) {
 			let whitespaceBetween = false;
 			let contentBetween = false;
 			let spaceLikeBetween = false;
@@ -785,30 +806,31 @@
 					if (/\s/.test(node.textContent)) whitespaceBetween = true;
 					if (/\S/.test(node.textContent)) contentBetween = true;
 				} else if (node instanceof Element && DomWalker.spaceLikeTags.test(node.nodeName)) spaceLikeBetween = true;
+				else if (node instanceof Element && /^pre$/i.test(node.nodeName)) blockEdgeBetween = true;
 				else if (node instanceof Element && !DomWalker.isIgnoredElement(node)) for (let child = node.firstChild; child; child = child.nextSibling) scan(child);
 			};
 			let containerOfNext = null;
-			let node = currentTextNode;
+			let node = currentContentNode;
 			while (node && !containerOfNext) {
 				if (DomWalker.blockTags.test(node.nodeName)) {
 					blockEdgeBetween = true;
 					break;
 				}
 				let sibling = node.nextSibling;
-				while (sibling && !sibling.contains(nextTextNode)) {
+				while (sibling && !sibling.contains(nextContentNode)) {
 					scan(sibling);
 					sibling = sibling.nextSibling;
 				}
 				containerOfNext = sibling;
 				node = node.parentNode;
 			}
-			while (containerOfNext && containerOfNext !== nextTextNode) {
+			while (containerOfNext && containerOfNext !== nextContentNode) {
 				if (DomWalker.blockTags.test(containerOfNext.nodeName)) {
 					blockEdgeBetween = true;
 					break;
 				}
 				let child = containerOfNext.firstChild;
-				while (child && !child.contains(nextTextNode)) {
+				while (child && !child.contains(nextContentNode)) {
 					scan(child);
 					child = child.nextSibling;
 				}
@@ -820,6 +842,11 @@
 				spaceLikeBetween,
 				blockEdgeBetween
 			};
+		}
+		hasCodeElementMarginBetween(currentNode, nextNode) {
+			if (nextNode instanceof Element) return parseFloat(window.getComputedStyle(nextNode).marginInlineStart) > 0;
+			if (currentNode instanceof Element) return parseFloat(window.getComputedStyle(currentNode).marginInlineEnd) > 0;
+			return false;
 		}
 		isPrecedingNodeHidden(node) {
 			return this.visibilityDetector.shouldSkipSpacingBeforeNode(node);
@@ -850,17 +877,17 @@
 					if (a === b) return 0;
 					return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 				});
-				const seenTextNodes = /* @__PURE__ */ new Set();
-				const allTextNodes = [];
+				const seenContentNodes = /* @__PURE__ */ new Set();
+				const allContentNodes = [];
 				for (const node of nodesToProcess) {
-					const textNodes = DomWalker.collectTextNodes(node);
-					for (const textNode of this.withNeighborTextNodes(textNodes)) if (!seenTextNodes.has(textNode)) {
-						seenTextNodes.add(textNode);
-						allTextNodes.push(textNode);
+					const contentNodes = DomWalker.collectContentNodes(node);
+					for (const contentNode of this.withNeighborContentNodes(contentNodes)) if (!seenContentNodes.has(contentNode)) {
+						seenContentNodes.add(contentNode);
+						allContentNodes.push(contentNode);
 					}
 				}
-				allTextNodes.reverse();
-				this.schedule(() => this.spaceTextNodes(allTextNodes));
+				allContentNodes.reverse();
+				this.schedule(() => this.spaceContentNodes(allContentNodes));
 			}, nodeDelayMs, nodeMaxWaitMs);
 			const observer = new MutationObserver((mutations) => {
 				let titleChanged = false;
@@ -884,22 +911,19 @@
 								const lastWritten = this.lastWrittenData.get(node);
 								if (lastWritten !== void 0) {
 									if (node.data === lastWritten) break;
-									if (this.spaceNodeSync(node.parentNode, BrowserPangu.maxSyncTextNodes)) break;
+									if (this.spaceNodeSync(node.parentNode, BrowserPangu.maxSyncContentNodes)) break;
 								}
 								queue.push(node.parentNode);
 							}
 							break;
 						}
-						case "childList":
-							for (const node of mutation.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) {
-								if (removedSpacedContent && this.spaceNodeSync(node, BrowserPangu.maxSyncTextNodes)) continue;
-								queue.push(node);
-							} else if (node.nodeType === Node.TEXT_NODE && node.parentNode) {
-								if (removedSpacedContent && this.spaceNodeSync(node.parentNode, BrowserPangu.maxSyncTextNodes)) continue;
-								queue.push(node.parentNode);
-							}
-							break;
-						default: break;
+						case "childList": for (const node of mutation.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) {
+							if (removedSpacedContent && this.spaceNodeSync(node, BrowserPangu.maxSyncContentNodes)) continue;
+							queue.push(node);
+						} else if (node.nodeType === Node.TEXT_NODE && node.parentNode) {
+							if (removedSpacedContent && this.spaceNodeSync(node.parentNode, BrowserPangu.maxSyncContentNodes)) continue;
+							queue.push(node.parentNode);
+						}
 					}
 				}
 				if (titleChanged) spaceTitleDebounced();
@@ -920,7 +944,6 @@
 		}
 	};
 	var pangu = new BrowserPangu();
-	//#endregion
 	return Object.assign(pangu, { BrowserPangu });
 });
 
